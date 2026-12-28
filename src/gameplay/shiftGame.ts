@@ -1,0 +1,328 @@
+import { TruckAudio } from '../world/truckAudio'
+import { GameController } from './game-controller'
+import { DockWorld } from '../world/world-adapter-impl'
+import { ShiftManager } from '../core/shiftManager'
+import { TruckLifecycle } from '../core/truckLifecycle'
+import { arrival, generateIncident } from '../core/incidentGenerator'
+import { Archive } from '../storage/indexeddb'
+import { context, proxies } from '../controls/freeMovement'
+import { views } from '../controls/navigation'
+import { FirstPerson } from '../controls/first-person-controller'
+import { act, complete } from '../core/state-machine'
+import type { GameState, CameraPresetId } from '../contracts/types'
+import type { PerspectiveCamera } from 'three'
+import type { Anomaly } from '../core/incidentRules'
+
+type Snapshot = { state: GameState; shift: ShiftManager; life: TruckLifecycle }
+const key = 'btdk.shift.2'
+function resume(): Snapshot | undefined {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? 'null') ?? undefined
+  } catch {
+    return
+  }
+}
+const seed = () => Math.floor(Math.random() * 0x100000000)
+export type FixedView = CameraPresetId | 'S07' | 'S08' | 'S09' | 'S10'
+export class ShiftGame extends GameController {
+  declare world: DockWorld
+  shift = new ShiftManager()
+  life = new TruckLifecycle()
+  paused = false
+  audio = new TruckAudio()
+  warning = false
+  archive = new Archive(() => (this.warning = true))
+  private debugRun = false
+  constructor(
+    camera: PerspectiveCamera,
+    private canvas: HTMLCanvasElement,
+    render: (w: DockWorld) => void,
+  ) {
+    const saved = resume()
+    super(
+      (s) => new DockWorld(camera, s),
+      new FirstPerson(camera, canvas),
+      (w) => render(w as DockWorld),
+      saved?.state ?? arrival(generateIncident(seed())),
+    )
+    Object.assign(this.shift, saved?.shift)
+    Object.assign(this.life, saved?.life)
+    if (this.moving) {
+      this.view.move(views.safe, true)
+      this.world.travel(this.life.phase, this.life.elapsed)
+    }
+    this.view.obstacles = () => proxies(this.state, this.moving)
+    this.notify()
+    void this.archive.checkQuota()
+  }
+  loadSeed(value: number) {
+    this.debugRun = true
+    this.preview = undefined
+    this.shift = new ShiftManager()
+    this.life = new TruckLifecycle()
+    this.replace(arrival(generateIncident(value)))
+    this.frame(0)
+  }
+  get moving() {
+    return this.life.phase !== 'docked'
+  }
+  get action() {
+    return this.paused || this.preview ? '' : context(this.state, this.world.camera, this.moving)
+  }
+  protected override notify() {
+    const s = this.state
+    if (!this.preview && s.report) this.shift.settle(this.shift.index, s.report.score, s.report.criticalMisses ?? 0)
+    if (!this.preview && !this.debugRun && s.incident) {
+      try {
+        localStorage.setItem(key, JSON.stringify({ state: s, shift: this.shift, life: this.life }))
+      } catch {
+        this.warning = true
+      }
+      void this.archive.save(this.shift.key, s)
+    }
+    super.notify()
+  }
+  override triggerCapture() {
+    this.frame(0)
+    const p = super.triggerCapture()
+    if (!this.preview && !this.debugRun && this.state.incident && !this.state.pod) {
+      const id = this.shift.key,
+        index = this.state.photos.length - 1
+      this.canvas.toBlob(
+        (blob) => {
+          if (blob) void this.archive.photo(id, index, blob)
+          else this.warning = true
+        },
+        'image/jpeg',
+        0.84,
+      )
+      void this.archive.checkQuota()
+    }
+    return p
+  }
+  override loadScenario(id: 'G01' | 'G02') {
+    this.debugRun = true
+    this.life = new TruckLifecycle()
+    this.shift = new ShiftManager()
+    super.loadScenario(id)
+  }
+  end() {
+    if (this.moving || this.preview) return
+    this.shift.ended = true
+    this.notify()
+  }
+  start() {
+    this.preview = undefined
+    this.debugRun = false
+    this.shift = new ShiftManager()
+    this.life = new TruckLifecycle()
+    this.replace(arrival(generateIncident(seed())))
+  }
+  private replace(s: GameState) {
+    const { language, quality } = this.state
+    this.state = { ...s, language, quality }
+    this.mount()
+    this.notify()
+  }
+  release(safe: boolean) {
+    if (
+      this.preview ||
+      this.shift.ended ||
+      !this.life.release(!!this.state.report && this.state.pallets.every((p) => p.unloaded), safe)
+    )
+      return false
+    const p = this.world.camera.position
+    if (p.z < 2) this.view.move(views.safe, true)
+    this.notify()
+    return true
+  }
+  private exchange() {
+    const old = this.state.incident
+    let c = generateIncident(seed())
+    while (
+      old &&
+      (c.seed === old.seed || c.color === old.color || c.number === old.number || c.seal === old.seal)
+    )
+      c = generateIncident((c.seed + 1) >>> 0)
+    this.shift.next()
+    const pos = this.world.camera.position.clone(),
+      rot = this.world.camera.quaternion.clone()
+    this.replace(arrival(c))
+    this.world.camera.position.copy(pos)
+    this.world.camera.quaternion.copy(rot)
+  }
+  protected override tick(dt: number) {
+    if (!this.moving) return
+    this.life.step(
+      dt,
+      () => this.exchange(),
+      () => this.notify(),
+    )
+    this.world.travel(this.life.phase, this.life.elapsed)
+  }
+  override frame(dt: number) {
+    this.view.disabled = !!this.preview || this.paused
+    super.frame(this.paused ? 0 : dt)
+  }
+  override stepSim(dt: number) {
+    if (!this.paused && !this.preview) super.stepSim(dt)
+  }
+  triggerTruckSwap(instant = false) {
+    if (this.moving && !this.preview) return false
+    if (this.preview) this.life = new TruckLifecycle()
+    this.preview = undefined
+    this.debugRun = true
+    if (this.shift.processed !== this.shift.index) this.shift.settle(this.shift.index, 0, 1)
+    this.life.release(true, true)
+    this.view.move(views.safe, true)
+    if (instant) this.tick(16)
+    this.notify()
+    this.frame(0)
+    return true
+  }
+  override setPreset(id: CameraPresetId) {
+    this.life = new TruckLifecycle()
+    return super.setPreset(id)
+  }
+  setEvidenceView(type: 'seal_mismatch' | 'shortage' | 'side_perforation') {
+    this.life = new TruckLifecycle()
+    this.shift = new ShiftManager()
+    this.preview = 'S01'
+    const s = arrival(generateIncident(815, 1, [type]))
+    act(s, 'inspect')
+    if (type !== 'seal_mismatch') {
+      for (const a of ['cut', 'unlock', 'open'] as const) {
+        act(s, a)
+        complete(s, a)
+      }
+      s.flashlight = true
+    }
+    this.replace(s)
+    this.view.cancel()
+    this.world.preset(type === 'seal_mismatch' ? 'S02' : 'S01')
+    if (type === 'shortage')
+      this.view.move(
+        [
+          [0, 1.84, -7],
+          [0, 0.58, -10.55],
+        ],
+        true,
+      )
+    if (type === 'side_perforation')
+      this.view.move(
+        [
+          [-0.08, 1.59, -8.935],
+          [1.16, 1.77, -8.935],
+        ],
+        true,
+      )
+    this.notify()
+    this.frame(0)
+    return s.incident
+  }
+  setFixedView(id: FixedView) {
+    const fixture: Record<FixedView, Anomaly[]> = {
+      S01: [],
+      S02: ['gasket_aging', 'seal_damaged'],
+      S03: [],
+      S04: ['roof_perforation', 'water_ingress'],
+      S05: ['water_ingress'],
+      S06: ['pallet_shifted', 'carton_crushed'],
+      S07: [],
+      S08: [],
+      S09: ['seal_mismatch'],
+      S10: [],
+    }
+    const c = generateIncident(700 + Number(id.slice(1)), 1, fixture[id])
+    if (id === 'S05' || id === 'S04') c.affected.water_ingress = ['P09', 'P10', 'P11']
+    if (id === 'S06') c.affected = { pallet_shifted: ['P01'], carton_crushed: ['P02'] }
+    if (id === 'S08' || id === 'S09') c.color = id === 'S08' ? 0xac402b : 0x395786
+    const s = arrival(c)
+    this.preview = 'S01'
+    this.life = new TruckLifecycle()
+    this.shift = new ShiftManager()
+    if (id !== 'S01' && id !== 'S09') act(s, 'inspect')
+    if (id >= 'S03' && id !== 'S09') {
+      for (const a of ['cut', 'unlock', 'open'] as const) {
+        act(s, a)
+        complete(s, a)
+      }
+      if (id >= 'S07') act(s, 'unload')
+      if (id >= 'S08') s.pallets.forEach((_, i) => complete(s, 'unload', i))
+    }
+    s.flashlight = ['S03', 'S05', 'S06'].includes(id)
+    if (id === 'S10') {
+      act(s, 'pod')
+      s.pod = { type: 'clean' }
+      s.report = {
+        score: 96,
+        criticalMisses: 0,
+        breakdown: { exterior: 25, interior: 26, tally: 15, pod: 20, discipline: 10 },
+        events: s.events,
+        feedback: {
+          en: ['Seal and original load documented.', 'Tally and POD verified.'],
+          'zh-TW': ['已完成封條及原始裝載取證。', '貨物盤點及簽收正確。'],
+        },
+      }
+      Object.assign(this.shift, { index: 4, processed: 4, total: 374, streak: 4 })
+    }
+    this.replace(s)
+    this.view.cancel()
+    const preset: CameraPresetId = (
+      {
+        S01: 'S01',
+        S02: 'S02',
+        S03: 'S01',
+        S04: 'S04',
+        S05: 'S06',
+        S06: 'S01',
+        S07: 'S05',
+        S08: 'S01',
+        S09: 'S01',
+        S10: 'S01',
+      } as const
+    )[id]
+    this.preview = preset
+    this.world.preset(preset)
+    if (id === 'S02')
+      this.view.move(
+        [
+          [0.56, 1.58, 1.78],
+          [0.37, 1.7, 0.08],
+        ],
+        true,
+      )
+    if (id === 'S03')
+      this.view.move(
+        [
+          [0, 1.6, -10.8],
+          [0, 1, 0],
+        ],
+        true,
+      )
+    if (id === 'S04' || id === 'S05') this.node = 'container_rear'
+    if (id === 'S06')
+      this.view.move(
+        [
+          [0.06, 1.48, 0.65],
+          [0, 0.82, -1.55],
+        ],
+        true,
+      )
+    if (id === 'S08' || id === 'S09') {
+      this.life.phase = id === 'S08' ? 'departing' : 'arriving'
+      this.life.elapsed = id === 'S08' ? 3.4 : 5.2
+      this.world.travel(this.life.phase, this.life.elapsed)
+      this.view.move(
+        [
+          [12, 2, -3],
+          [0, 0.7, id === 'S08' ? -14 : -12],
+        ],
+        true,
+      )
+    }
+    this.notify()
+    this.frame(0)
+    return { id, seed: c.seed, phase: this.life.phase, position: this.world.camera.position.toArray() }
+  }
+}

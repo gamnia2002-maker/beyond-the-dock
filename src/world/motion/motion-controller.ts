@@ -27,7 +27,9 @@ export class DockMotion implements MotionController {
   ripple = 1
   impacts = 0
   time = 0
+  private count: number
   constructor(s: GameState) {
+    this.count = s.pallets.length
     if (has(s, 'cut') && s.pending !== 'cut') this.sealY = FLOOR
     if (has(s, 'unlock') && s.pending !== 'unlock') this.rod = 1
     if (has(s, 'open') && s.pending !== 'open') this.angle = OPEN
@@ -115,7 +117,7 @@ export class DockMotion implements MotionController {
       this.elapsed = 0
       if (++this.phase < 7) return
       this.phase = 0
-      if (++this.index === 12) this.active = undefined
+      if (++this.index === this.count) this.active = undefined
       done(id, this.index - 1)
       return
     }

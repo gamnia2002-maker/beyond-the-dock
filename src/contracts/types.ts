@@ -1,3 +1,5 @@
+import type { Incident } from '../core/incidentGenerator'
+import type { Receipt } from '../core/incidentRules'
 export type EntityId = string
 export type ScenarioId = 'G01' | 'G02'
 export const stages = [
@@ -46,11 +48,14 @@ export interface IrreversibleEvent {
   sequence: number
 }
 export interface PodDecision {
+  record?: Receipt
+  eir?: Receipt
   type: 'clean' | 'qualified'
   note?: string
   wet?: boolean
 }
 export interface ClaimsReadinessReport {
+  criticalMisses?: number
   score: number
   breakdown: Record<string, number>
   feedback: Record<Language, string[]>
@@ -71,6 +76,7 @@ export interface ScenarioConfig {
 }
 export type Motion = 'cut' | 'unlock' | 'open' | 'unload'
 export interface GameState {
+  incident?: Incident
   scenario: ScenarioId
   stage: WorkflowStage
   pallets: PalletState[]

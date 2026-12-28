@@ -1,3 +1,36 @@
+# BEYOND THE DOCK v0.2 / Continuous Shift Edition
+
+Gary Chen
+
+## Round 1 and 2
+
+The default session starts with an unknown load. Walk using WASD or the left stick. Drag on the right to aim. C saves the current camera image, F switches the light, Tab opens the clipboard and Esc pauses. The right apron steps lead outside. In portrait or while the tab is hidden the fixed clock stops and input ownership clears.
+
+Photograph the exterior, approach the seal, compare its number with the manifest and record it before cutting. Use E for the available action. After unlocking, stand two metres back and face the doors. Record the original load before unloading. Photograph defects in context and close up. Return to the door approach to start the forklift. Walk along the staging lanes and aim at each label to tally. Record P01 and any affected labels. For shortages photograph the empty container and enter the actual count.
+
+Open the board to complete POD and any applicable EIR. Enter affected IDs separated by commas. A signed receipt settles once. Review the report, confirm clearance and release, or end the shift. An eight second exit precedes an eight second reverse approach. The clipboard retains access to the preceding record. Settings allow a shift to end early.
+
+The current session and counters share one local snapshot under btdk.shift.2. The dock-shifts IndexedDB archive stores truck snapshots and JPEGs under shift / truck / photo keys. A storage warning means that some evidence may only be in memory. Keep the tab open. No automatic pruning or upload occurs.
+
+## Contracts for Round 3
+
+* src/core/incidentGenerator.ts owns deterministic cases. Version 1 uses a permutation per block of 100 seeds for 18 / 45 / 27 / 10. The supplied weights are training weights. Generated loads use 0.78 m wide pallets centred at ±0.715 m for a 0.65 m aisle. G01 and G02 retain the earlier layout.
+* src/core/incidentRules.ts maps evidence and structured exceptions. Scoring allocates 25 exterior, 30 interior, 15 tally, 10 procedure and 20 receipts. For an equipment handover the last 20 split into 12 POD and 8 EIR. Equipment observations on POD are optional. Count, seal and affected IDs must match. The streak requires at least 90 and no critical miss.
+* src/world/resourcePool.ts owns both skins, dry and wet variants, decal refresh and the rig. ResourcePool.reset changes active slots and entity bindings. Keep inactive parts attached for disposal. The renderer warms the variants on its first draw.
+* src/world/damageVariants.ts exposes damageVariants(...).configure, side, gasket, tear and beam. Keep evidence markers and ray exclusions aligned with any new details. src/world/effects/g02-effects.ts independently enables the roof shaft and water.
+* src/world/truckMotion.ts exports truckPose, wheelRadius and tractor(...).apply. The fifth wheel is the cab pivot. Signed arc length drives roll. Tail, reverse, brake, settle and vibration values are independent of the workflow. DockWorld.travel applies these poses. TruckAudio supplies local gesture-armed sound.
+* src/ui/hud.ts binds actions. src/styles.css owns presentation. The original scenarios and setPreset compositions remain available for comparison.
+
+## Acceptance hooks
+
+Use window.__dockDebug.setFixedView with S01 overview, S02 hardware, S03 interior, S04 aperture, S05 water, S06 shifted and crushed cartons, S07 forklift, S08 departure, S09 reverse docking or S10 debrief. setEvidenceView provides seal_mismatch, shortage and side_perforation. loadSeed opens a reproducible debug load. getPlayer, getShiftState, triggerTruckSwap, getResourcePoolStats and getRendererMemory support inspection. Debug fixtures do not replace the saved procedural shift.
+
+Vitest covers 10,000 seeds, physical evidence, motion, storage, reload and pooled object identity. The browser suite targets 844 × 390 and 1440 × 900. Browser screenshots, GPU memory readings, device frame rate and the 30 minute Safari run remain external acceptance work.
+
+## Archived v0.1 reference
+
+The following describes the original exercise and its regression fixtures. The v0.2 instructions above supersede its default controls, persistence and layout.
+
 # BEYOND THE DOCK v0.1
 
 Gary Chen

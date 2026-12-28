@@ -17,6 +17,7 @@ import { FixedStep } from '../core/fixed-timestep'
 import { profiles } from '../rendering/quality'
 import { allowed, views, palletView } from '../controls/navigation'
 import type { FirstPerson } from '../controls/first-person-controller'
+import { targets } from '../core/incidentRules'
 export class GameController {
   state = load() ?? initial('G01')
   world!: WorldAdapter
@@ -27,23 +28,28 @@ export class GameController {
   private listeners = new Set<() => void>()
   constructor(
     private create: (s: GameState) => WorldAdapter,
-    private view: FirstPerson,
+    readonly view: FirstPerson,
     private render: (w: WorldAdapter) => void,
+    start?: GameState,
   ) {
+    if (start) this.state = start
     this.mount()
   }
   subscribe(fn: () => void) {
     this.listeners.add(fn)
     fn()
   }
-  private notify() {
-    if (!this.preview) save(this.state)
+  protected notify() {
+    if (!this.preview && !this.state.incident) save(this.state)
     this.listeners.forEach((fn) => fn())
   }
-  private mount() {
+  protected mount() {
     const s = this.state
-    this.world?.dispose()
-    this.world = this.create(s)
+    if (this.world?.reset) this.world.reset(s)
+    else {
+      this.world?.dispose()
+      this.world = this.create(s)
+    }
     this.clock = new FixedStep()
     this.world.quality(profiles[s.quality])
     this.finder = false
@@ -56,6 +62,7 @@ export class GameController {
             ? 'door_threshold'
             : 'dock_overview'
     this.view.move(views[this.node], true)
+    if (s.incident) this.world.camera.position.y = 1.62
     this.world.sync(s)
   }
   loadScenario(id: ScenarioId) {
@@ -97,7 +104,7 @@ export class GameController {
     if (s.stage !== 'tally_and_inspection' || !s.pallets.some((p) => p.id === id)) return
     if (!s.tally.includes(id)) s.tally.push(id)
     this.node = 'staging_zone'
-    this.view.move(palletView(s, id), true)
+    if (!s.incident) this.view.move(palletView(s, id), true)
     this.notify()
   }
   performAction(id: string) {
@@ -123,7 +130,7 @@ export class GameController {
       this.node = 'safe'
       this.view.move(views.safe, true)
     }
-    if (id === 'unlock' || id === 'open') {
+    if (!s.incident && (id === 'unlock' || id === 'open')) {
       this.node = 'door_threshold'
       this.view.move(views.door_threshold, id === 'open')
     }
@@ -133,7 +140,7 @@ export class GameController {
   triggerCapture() {
     const s = this.state
     this.world.sync(s)
-    const photo = capture(s, scenario(s.scenario).targets, this.world)
+    const photo = capture(s, s.incident ? targets(s.incident) : scenario(s.scenario).targets, this.world)
     if (!s.pod) s.photos.push(photo)
     this.notify()
     return photo
@@ -147,11 +154,13 @@ export class GameController {
     this.notify()
     return s.report
   }
+  protected tick(_dt: number) {}
   private advance = (dt: number) => {
+    this.tick(dt)
     this.view.step(dt)
     this.world.motion.step(dt, (id, i) => {
       complete(this.state, id, i)
-      if (id === 'unload' && !this.state.pending) {
+      if (id === 'unload' && !this.state.pending && !this.state.incident) {
         this.node = 'staging_zone'
         this.view.move(views.staging_zone, true)
       }
@@ -165,8 +174,7 @@ export class GameController {
   }
   stepSim(dt: number) {
     if (!Number.isFinite(dt)) return
-    for (let t = Math.min(dt, 120); t > 1e-9; t -= 0.1)
-      this.clock.advance(Math.min(0.1, t), this.advance)
+    for (let t = Math.min(dt, 120); t > 1e-9; t -= 0.1) this.clock.advance(Math.min(0.1, t), this.advance)
     this.frame(0)
   }
   setPreset(id: CameraPresetId) {

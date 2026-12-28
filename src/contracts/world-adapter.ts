@@ -8,6 +8,7 @@ export interface WorldAdapter {
   scene: Scene
   camera: PerspectiveCamera
   motion: MotionController
+  reset?(state:GameState):void
   sync(state: GameState): void
   entity(id: string): Object3D | undefined
   bounds(id: string): Box3 | undefined

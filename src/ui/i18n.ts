@@ -169,3 +169,74 @@ const zh: typeof en = {
   details: '貨物明細',
 }
 export const messages = { en, 'zh-TW': zh }
+
+const shiftCopy: Record<string, [string, string]> = {
+  roof_perforation: ['櫃頂穿孔', 'Roof perforation'],
+  side_perforation: ['側板穿孔', 'Side perforation'],
+  gasket_aging: ['膠條老化', 'Aged gasket'],
+  seal_damaged: ['封條破壞', 'Damaged seal'],
+  seal_mismatch: ['封條不符', 'Seal mismatch'],
+  pallet_shifted: ['傾倒移位', 'Shifted load'],
+  water_ingress: ['水濕滲透', 'Water ingress'],
+  carton_crushed: ['外箱破損', 'Crushed cartons'],
+  shortage: ['數量短少', 'Shortage'],
+  rotate: ['請將手機橫向握持', 'Please rotate to landscape'],
+  pause: ['暫停與設定', 'Pause and settings'],
+  release: ['放行並迎接下一車', 'Release and receive next truck'],
+  review: ['完整復盤', 'Full review'],
+  end: ['結束當班', 'End Shift'],
+  start: ['開始新班次', 'Start new shift'],
+  ended: ['當班結束', 'Shift ended'],
+  safety: [
+    '確認人員已撤離，櫃門已關妥，可以放行',
+    'Confirm the area is clear and doors secured for departure',
+  ],
+  processed: ['已處理車次', 'Trucks processed'],
+  average: ['當班平均', 'Shift average'],
+  streak: ['連勝紀錄', 'Streak'],
+  critical: ['重大缺失', 'Critical misses'],
+  truck: ['車次', 'Truck'],
+  departing: ['卡車離站', 'Truck departing'],
+  arriving: ['倒車進站', 'Reverse docking'],
+  storage: [
+    '儲存空間不足或無法寫入，請保留此頁並檢查裝置空間。',
+    'Storage low or unavailable. Keep this tab open and check device space.',
+  ],
+  manifest: ['交貨文件', 'Manifest'],
+  expected: ['應到', 'Expected'],
+  actual: ['實到', 'Received'],
+  physical: ['實體封條號碼', 'Physical seal ID'],
+  podTitle: ['POD / 貨物交付紀錄', 'POD / Cargo delivery'],
+  eirTitle: ['EIR / 貨櫃設備交接紀錄', 'EIR / Equipment handover'],
+  prior: ['上一車紀錄', 'Previous truck'],
+  none: ['無異常', 'No exceptions'],
+  affected: ['受影響棧板，例如 P01, P02', 'Affected IDs, e.g. P01, P02'],
+  hint: ['拍攝貨櫃外觀，再靠近封條。', 'Photograph the exterior, then approach the seal.'],
+  check: ['核對文件與封條，拆封前拍照。', 'Compare seal with manifest and photograph before cutting.'],
+  stand: ['退至櫃門前方兩公尺，再開門。', 'Step two metres back to open the doors.'],
+  inside: [
+    '拍攝原始裝載及異常，回到門前卸貨。',
+    'Record stowage and defects. Return to the doors to unload.',
+  ],
+  count: [
+    '靠近並對準棧板標籤清點，拍攝貨況後開啟工作板。',
+    'Aim at each pallet tag to tally. Photograph cargo and open the board.',
+  ],
+  move: ['移動', 'Move'],
+  seal: ['封條', 'Seal'],
+  interact: ['互動', 'Interact'],
+  sound: ['音效', 'Sound'],
+  summary: ['當班紀錄', 'Shift summary'],
+  normal: ['正常到貨', 'Normal arrival'],
+  emptyContainer: ['卸貨後空櫃', 'Empty container'],
+  side: ['側板穿孔', 'Side perforation'],
+  gasket: ['膠條', 'Gasket'],
+  evidenceGuide: [
+    '拍攝外觀、封條、原始裝載及卸貨後的 P01。異常請拍全景、細節及受影響標籤，短少另拍空櫃。',
+    'Capture exterior, seal, original load and staged P01. For defects take wide and detail shots plus affected tags. For shortages include the empty container.',
+  ],
+}
+for (const [key, [tw, english]] of Object.entries(shiftCopy)) {
+  zh[key] = tw
+  en[key] = english
+}

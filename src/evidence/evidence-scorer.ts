@@ -40,7 +40,8 @@ export function capture(
       continue
     const ray = new Raycaster(eye, dir.normalize(), 0.01, distance)
     const own = (o: Object3D | null): boolean => !!o && (o === obj || own(o.parent))
-    const first = ray.intersectObjects(w.occluders(), true).find((h) => h.object.visible)
+    const visible = (o: Object3D | null):boolean => !o || (o.visible && visible(o.parent))
+    const first = ray.intersectObjects(w.occluders(), true).find((h) => visible(h.object))
     if (first && !own(first.object)) continue
     hits.push(t.id)
     if (!recorded(s, t.id)) delta += t.weight

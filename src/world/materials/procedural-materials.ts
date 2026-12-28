@@ -221,7 +221,7 @@ function write(c: Ctx, str: string, x: number, y: number, size: number, color: s
 }
 function bars(c: Ctx, r: () => number, x: number, y: number, w: number, h: number) {
   c.fillStyle = '#14171a'
-  for (let i = x; i < x + w; ) {
+  for (let i = x; i < x + w;) {
     const k = 1 + Math.floor(r() * 4)
     c.fillRect(i, y, k, h)
     i += k + 1 + Math.floor(r() * 4)
@@ -229,15 +229,22 @@ function bars(c: Ctx, r: () => number, x: number, y: number, w: number, h: numbe
 }
 function sheet() {
   const r = random(911)
-  const plain = (str: string, color: string): Paint => (c, w, h) => write(c, str, w / 2, h * 0.54, h * 0.92, color, w * 0.96)
-  const sign = (rows: string[], bg: string, fg: string): Paint => (c, w, h) => {
-    c.fillStyle = bg
-    c.fillRect(0, 0, w, h)
-    c.strokeStyle = fg
-    c.lineWidth = 6
-    c.strokeRect(9, 9, w - 18, h - 18)
-    rows.forEach((v, i) => write(c, v, w / 2, (h * (i + 0.62)) / (rows.length + 0.2), (h * 0.74) / rows.length, fg, w * 0.86))
-  }
+  const plain =
+    (str: string, color: string): Paint =>
+    (c, w, h) =>
+      write(c, str, w / 2, h * 0.54, h * 0.92, color, w * 0.96)
+  const sign =
+    (rows: string[], bg: string, fg: string): Paint =>
+    (c, w, h) => {
+      c.fillStyle = bg
+      c.fillRect(0, 0, w, h)
+      c.strokeStyle = fg
+      c.lineWidth = 6
+      c.strokeRect(9, 9, w - 18, h - 18)
+      rows.forEach((v, i) =>
+        write(c, v, w / 2, (h * (i + 0.62)) / (rows.length + 0.2), (h * 0.74) / rows.length, fg, w * 0.86),
+      )
+    }
   const ids = Array.from({ length: 12 }, (_, i) => 'P' + String(i + 1).padStart(2, '0'))
   const items: [string, number, number, Paint][] = [
     ['number', 1024, 136, plain('BTDK 409281 7', '#f4f0df')],
@@ -293,9 +300,12 @@ function sheet() {
       },
     ],
     ['load', 300, 140, sign(['2.5 T'], '#1b2023', '#f3b51c')],
-    ...['01', '02', '03', '04'].map(
-      (n): [string, number, number, Paint] => ['bay' + n, 220, 200, sign([n], '#172735', '#f6c33a')],
-    ),
+    ...['01', '02', '03', '04'].map((n): [string, number, number, Paint] => [
+      'bay' + n,
+      220,
+      200,
+      sign([n], '#172735', '#f6c33a'),
+    ]),
     ...ids.map((id): [string, number, number, Paint] => [
       id,
       320,
@@ -817,7 +827,8 @@ function make() {
   })
   const zinc = pbr(16, 256, '#a7adaf', 104, 225, 1.1, (l) => {
     const { c, r, s } = l
-    for (let i = 0; i < 40; i++) blob(c, s, r() * s, r() * s, 14 + r() * 34, 12 + r() * 26, r() < 0.5 ? '205,210,212' : '94,100,102', 0.24)
+    for (let i = 0; i < 40; i++)
+      blob(c, s, r() * s, r() * s, 14 + r() * 34, 12 + r() * 26, r() < 0.5 ? '205,210,212' : '94,100,102', 0.24)
     speckle(l, 1500, 0.08)
     for (let i = 0; i < 9; i++) blob(c, s, r() * s, r() * s, 6 + r() * 12, 5 + r() * 9, '112,60,30', 0.4)
   })
@@ -871,31 +882,33 @@ function make() {
     }
   })
   /** Puddle coverage in metres: 1.78 across the deck, 1.0 along it. */
-  const pool = (soft: number, grow: number, color: string, a: number): Paint => (c, w, h) => {
-    const r = random(29)
-    c.fillStyle = color
-    for (const [x, z, rx, rz] of [
-      [0.49, 0.5, 0.4, 0.25],
-      [0.3, 0.42, 0.24, 0.24],
-      [0.68, 0.6, 0.3, 0.23],
-      [0.95, 0.47, 0.34, 0.16],
-      [1.24, 0.52, 0.27, 0.13],
-      [1.46, 0.5, 0.15, 0.08],
-    ])
-      for (let i = 0; i < 9; i++) {
-        const k = grow * (1 + soft * (i / 8 - 0.4)),
-          p = r() * 6
-        c.globalAlpha = a
-        c.beginPath()
-        for (let n = 0; n <= 40; n++) {
-          const t = (n / 40) * Math.PI * 2,
-            q = k * (1 + 0.055 * Math.sin(t * 3 + p) + 0.035 * Math.sin(t * 7 + p))
-          c.lineTo(((x + Math.cos(t) * rx * q) / 1.78) * w, (z + Math.sin(t) * rz * q) * h)
+  const pool =
+    (soft: number, grow: number, color: string, a: number): Paint =>
+    (c, w, h) => {
+      const r = random(29)
+      c.fillStyle = color
+      for (const [x, z, rx, rz] of [
+        [0.49, 0.5, 0.4, 0.25],
+        [0.3, 0.42, 0.24, 0.24],
+        [0.68, 0.6, 0.3, 0.23],
+        [0.95, 0.47, 0.34, 0.16],
+        [1.24, 0.52, 0.27, 0.13],
+        [1.46, 0.5, 0.15, 0.08],
+      ])
+        for (let i = 0; i < 9; i++) {
+          const k = grow * (1 + soft * (i / 8 - 0.4)),
+            p = r() * 6
+          c.globalAlpha = a
+          c.beginPath()
+          for (let n = 0; n <= 40; n++) {
+            const t = (n / 40) * Math.PI * 2,
+              q = k * (1 + 0.055 * Math.sin(t * 3 + p) + 0.035 * Math.sin(t * 7 + p))
+            c.lineTo(((x + Math.cos(t) * rx * q) / 1.78) * w, (z + Math.sin(t) * rz * q) * h)
+          }
+          c.fill()
         }
-        c.fill()
-      }
-    c.globalAlpha = 1
-  }
+      c.globalAlpha = 1
+    }
   const mask = canvas(512, 256)
   fill(mask.c, 512, '#000')
   pool(0.1, 1, '#fff', 0.5)(mask.c, 512, 256)
@@ -991,8 +1004,7 @@ function make() {
     poolMask,
     halo,
   ])
-  for (const m of made)
-    for (const v of Object.values(m)) if (v instanceof T.Texture) textures.add(v)
+  for (const m of made) for (const v of Object.values(m)) if (v instanceof T.Texture) textures.add(v)
   return {
     lib,
     dispose() {
@@ -1019,4 +1031,33 @@ export function release() {
     shared.dispose()
     shared = undefined
   })
+}
+
+/** Repaint only mutable atlas cells. The original CanvasTexture stays on the GPU. */
+export function stamp(lib: Library, number: string, seal: string) {
+  const map = lib.print.map!,
+    canvas = map.image as HTMLCanvasElement
+  const c = canvas.getContext('2d')!
+  for (const [key, text] of [
+    ['prefix', number.slice(0, 4)],
+    ['number', number],
+    ['seal', seal],
+  ]) {
+    const [u, v, r, t] = decal(key),
+      w = (r - u) * canvas.width,
+      h = (t - v) * canvas.height
+    c.save()
+    c.translate(u * canvas.width, (1 - t) * canvas.height)
+    c.clearRect(0, 0, w, h)
+    if (key === 'seal') {
+      c.fillStyle = '#f5b718'
+      c.fillRect(0, 0, w, h)
+      c.fillStyle = '#b3261c'
+      c.fillRect(0, 0, w, 16)
+      c.fillRect(0, h - 16, w, 16)
+      write(c, text, w / 2, h * 0.53, 104, '#111315', w * 0.94)
+    } else write(c, text, w / 2, h * 0.54, h * 0.92, '#f4f0df', w * 0.96)
+    c.restore()
+  }
+  map.needsUpdate = true
 }

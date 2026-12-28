@@ -42,11 +42,16 @@ function yard(scene: T.Scene, lib: Library) {
   k.box(concrete, 0, -1.36, 0, 120, 0.12, 120, 0x8f9395, { r: 0, tile: 6 })
   k.box(concrete, 0, -0.65, 15.1, 42, 1.3, 30, 0xe4e2da, { r: 0.012, tile: 6 })
   k.box(iron, 0, -0.06, 0.103, 42, 0.125, 0.02, undefined, { r: 0.004 })
+  // Outside stair at the open right apron. The camera follows a smooth grade.
+  for (let i = 0; i < 10; i++) {
+    const h = 1.3 * (1 - i / 10)
+    k.box(concrete, 3.95, -1.3 + h / 2, -0.055 - 0.31 * i, 1.6, h, 0.31, 0xb9b9ad, { r: 0.006 })
+    k.box(hazard, 3.95, -1.3 + h, -0.185 - 0.31 * i, 1.6, 0.008, 0.044, undefined, { r: 0 })
+  }
   // Recessed leveller with a hinged lip. Its running surface is the y = 0 load plane.
   k.box(tread, 0, -0.009, 1.53, 2.6, 0.022, 2.18, undefined, { tile: 0.5, r: 0.003 })
   k.box(tread, 0, -0.012, 0.275, 2.46, 0.024, 0.29, 0xb8bcbd, { tile: 0.5, r: 0.006 })
-  for (let i = 0; i < 9; i++)
-    k.add(zinc, tube(0.014, 0.2), -1.05 + i * 0.2625, -0.007, 0.43, { at: [0, 0, quarter] })
+  for (let i = 0; i < 9; i++) k.add(zinc, tube(0.014, 0.2), -1.05 + i * 0.2625, -0.007, 0.43, { at: [0, 0, quarter] })
   for (const s of [-1, 1]) {
     k.box(rubber, s * 1.315, -0.003, 1.4, 0.03, 0.012, 2.5, undefined, { r: 0.002 })
     // Laminated bumper: five rubber leaves clamped by steel end plates.
@@ -58,8 +63,7 @@ function yard(scene: T.Scene, lib: Library) {
     }
     k.box(coat, s * 1.42, 0.003, 6.3, 0.08, 0.006, 12, yellow, { r: 0 })
     k.box(hazard, s * 6, 0.004, 0.32, 8.8, 0.008, 0.36, undefined, { r: 0, tile: 0.8 })
-    for (let j = 0; j < 7; j++)
-      k.box(coat, s * 3, 0.0035, 2.18 + j * 1.65, 2.6, 0.007, 0.055, white, { r: 0 })
+    for (let j = 0; j < 7; j++) k.box(coat, s * 3, 0.0035, 2.18 + j * 1.65, 2.6, 0.007, 0.055, white, { r: 0 })
     k.box(coat, s * 4.3, 0.003, 7.13, 0.055, 0.006, 9.95, white, { r: 0 })
     for (let i = 0; i < 6; i++) {
       const id = 'laneP' + String(2 * i + (s < 0 ? 1 : 2)).padStart(2, '0')
@@ -73,13 +77,25 @@ function yard(scene: T.Scene, lib: Library) {
     k.box(rubber, s * 1.52, 1.45, -0.4, 0.3, 3, 0.34, undefined, { r: 0.05, tile: 0.35 })
     k.box(coat, s * 1.52, 1.5, -0.226, 0.07, 2.6, 0.006, yellow, { r: 0.001 })
     for (const x of [1.72, 1.78]) k.box(zinc, s * x, 1.95, -0.255, 0.014, 3.9, 0.07, undefined, { r: 0.002 })
-    for (let i = 0; i < 6; i++) k.add(zinc, tube(0.012, 0.012, 6), s * 1.86, 0.3 + i * 0.6, -0.285, { at: [quarter, 0, 0] })
+    for (let i = 0; i < 6; i++)
+      k.add(zinc, tube(0.012, 0.012, 6), s * 1.86, 0.3 + i * 0.6, -0.285, { at: [quarter, 0, 0] })
   }
   k.box(rubber, 0, 3.02, -0.4, 3.34, 0.3, 0.34, undefined, { r: 0.05, tile: 0.35 })
   k.box(coat, 0, 3.37, -0.42, 4.1, 0.32, 0.3, slate, { r: 0.012 })
   // Rolled steel door above the opening, with its bottom bar, shaft and motor.
   k.add(zinc, tube(0.27, 3.5, 28), 0, 3.82, -0.4, { at: [0, 0, quarter], tint: 0xbfc4c6 })
-  for (let i = 0; i < 15; i++) k.box(zinc, 0, 3.82 - 0.27 + i * 0.036, -0.133 - Math.pow(Math.abs(i - 7) / 7, 2) * 0.09, 3.46, 0.012, 0.018, 0x8d9395, { r: 0.002 })
+  for (let i = 0; i < 15; i++)
+    k.box(
+      zinc,
+      0,
+      3.82 - 0.27 + i * 0.036,
+      -0.133 - Math.pow(Math.abs(i - 7) / 7, 2) * 0.09,
+      3.46,
+      0.012,
+      0.018,
+      0x8d9395,
+      { r: 0.002 },
+    )
   for (const s of [-1, 1]) k.box(coat, s * 1.8, 3.82, -0.4, 0.07, 0.66, 0.62, slate)
   k.box(coat, 2.02, 3.82, -0.36, 0.34, 0.3, 0.3, 0x2f5f8a, { r: 0.03 })
   // Warehouse wall, sectional doors and dock numbers.
@@ -196,7 +212,9 @@ function yard(scene: T.Scene, lib: Library) {
   for (const x of [-0.6, 0.6]) fixture.add(iron, tube(0.006, 0.5, 5), x, 0.38, 0)
   fixture.repeat(
     g,
-    [-3, -2, -1, 0, 1, 2, 3].flatMap((i) => [3.4, 8.4, 13.4].map((z) => ({ p: [i * 6, 5.62, z] as [number, number, number] }))),
+    [-3, -2, -1, 0, 1, 2, 3].flatMap((i) =>
+      [3.4, 8.4, 13.4].map((z) => ({ p: [i * 6, 5.62, z] as [number, number, number] })),
+    ),
   )
   port(g, lib)
 }
@@ -229,10 +247,11 @@ function port(g: T.Object3D, lib: Library) {
   for (let i = -7; i <= 7; i++)
     for (let row = 0; row < 2; row++)
       for (let level = 0; level < 1 + ((i * i + row * 2 + 9) % 4); level++)
-        stack.push({
-          p: [i * 6.25 + row * 0.7, -0.01 + level * 2.6, -20 - row * 3.4],
-          tint: colors[Math.abs(i * 3 + level * 5 + row) % colors.length],
-        })
+        if (i !== 0)
+          stack.push({
+            p: [i * 6.25 + row * 0.7, -0.01 + level * 2.6, -20 - row * 3.4],
+            tint: colors[Math.abs(i * 3 + level * 5 + row) % colors.length],
+          })
   box.repeat(g, stack)
   const crane = new Kit()
   for (const s of [-1, 1])
@@ -246,7 +265,7 @@ function port(g: T.Object3D, lib: Library) {
   crane.box(coat, 0, 17, 0, 0.7, 6, 0.7, 0xd3652a, { r: 0 }).box(coat, 5, 12.9, 0, 2, 1.9, 1.7, 0xdadbd4, { r: 0 })
   crane.repeat(
     g,
-    [-19, 5, 24].map((x) => ({ p: [x, -1.3, -31] })),
+    [-19, 12, 24].map((x) => ({ p: [x, -1.3, -31] })),
   )
   const sheds = new Kit()
   for (let i = -6; i < 7; i++) {
@@ -265,41 +284,56 @@ function shell(scene: T.Scene, lib: Library, cfg: ScenarioConfig) {
     [length] = cfg.dimensions,
     mid = -length / 2,
     floor: FaceUV = (_a, _s, p) => [p[0] / 2.35 + 0.5, p[2] / 2.4]
+  const roofPatch = group(g),
+    sidePatch = group(g),
+    roofRim = group(g),
+    wheels: T.Group[] = []
   k.box(deck, 0, -0.02, -6.13, 2.34, 0.04, 11.98, undefined, { r: 0, uv: floor })
   k.box(tread, 0, -0.018, -0.13, 2.2, 0.042, 0.24, 0xb4b8b8, { tile: 0.5 })
   for (let i = 0; i < 40; i++) k.box(iron, 0, -0.085, -0.3 - i * 0.297, 2.3, 0.09, 0.045, undefined, { r: 0 })
   for (const s of [-1, 1]) {
     const out: [number, number, number] = [s, 0, 0]
-    const skin = wave(0.15, length - 0.15, RIB, RIB_DEPTH)
-    k.add(
-      steel,
-      sheet(
-        skin,
-        0.03,
-        2.665,
-        (t, o, y) => [s * (1.197 + o), y, -t],
-        out,
-        (t, y) => [t / 2.6, y / 2.7],
-      ),
-      0,
-      0,
-      0,
-    )
-    k.add(
-      coat,
-      sheet(
-        skin,
-        0.03,
-        2.68,
-        (t, o, y) => [s * (1.19 + o), y, -t],
-        [-s, 0, 0],
-        (t, y) => [t / 1.3, y / 1.3],
-      ),
-      0,
-      0,
-      0,
-      { tint: liner },
-    )
+    const panel = (from: number, to: number, low: number, high: number, kit = k) => {
+      const skin = wave(from, to, RIB, RIB_DEPTH)
+      kit.add(
+        steel,
+        sheet(
+          skin,
+          low,
+          Math.min(2.665, high),
+          (t, o, y) => [s * (1.197 + o), y, -t],
+          out,
+          (t, y) => [t / 2.6, y / 2.7],
+        ),
+        0,
+        0,
+        0,
+      )
+      kit.add(
+        coat,
+        sheet(
+          skin,
+          low,
+          high,
+          (t, o, y) => [s * (1.19 + o), y, -t],
+          [-s, 0, 0],
+          (t, y) => [t / 1.3, y / 1.3],
+        ),
+        0,
+        0,
+        0,
+        { tint: liner },
+      )
+    }
+    if (s === 1) {
+      panel(0.15, 8.85, 0.03, 2.68)
+      panel(9.02, length - 0.15, 0.03, 2.68)
+      panel(8.85, 9.02, 0.03, 1.69)
+      panel(8.85, 9.02, 1.86, 2.68)
+      const patch = new Kit()
+      panel(8.85, 9.02, 1.69, 1.86, patch)
+      patch.into(sidePatch)
+    } else panel(0.15, length - 0.15, 0.03, 2.68)
     k.box(coat, s * 1.165, -0.045, mid, 0.1, 0.15, length - 0.3, hull)
     k.box(coat, s * 1.183, 2.712, mid, 0.068, 0.1, length - 0.3, hull)
     k.box(coat, s * 1.112, 0.09, mid, 0.012, 0.16, length - 0.4, 0x6d6a62, { r: 0.003 })
@@ -378,7 +412,16 @@ function shell(scene: T.Scene, lib: Library, cfg: ScenarioConfig) {
     0,
     { tint: liner },
   )
-  k.box(coat, 0, 2.715, -length + 0.06, 2.19, 0.115, 0.11, hull).box(coat, 0, -0.06, -length + 0.06, 2.19, 0.11, 0.11, hull)
+  k.box(coat, 0, 2.715, -length + 0.06, 2.19, 0.115, 0.11, hull).box(
+    coat,
+    0,
+    -0.06,
+    -length + 0.06,
+    2.19,
+    0.11,
+    0.11,
+    hull,
+  )
   // Eight ISO corner castings: a dark core framed so every aperture has depth.
   for (const s of [-1, 1])
     for (const y of [-0.061, 2.717])
@@ -395,9 +438,9 @@ function shell(scene: T.Scene, lib: Library, cfg: ScenarioConfig) {
         }
       }
   // Roof skins. In G02 four separate panels leave a true opening through both.
-  const roof = (from: number, to: number, x0: number, x1: number) => {
+  const roof = (from: number, to: number, x0: number, x1: number, kit = k) => {
     const p = wave(from, to, 0.209, 0.02)
-    k.add(
+    kit.add(
       coat,
       sheet(
         p,
@@ -412,7 +455,7 @@ function shell(scene: T.Scene, lib: Library, cfg: ScenarioConfig) {
       0,
       { tint: hull },
     )
-    k.add(
+    kit.add(
       coat,
       sheet(
         p,
@@ -435,30 +478,39 @@ function shell(scene: T.Scene, lib: Library, cfg: ScenarioConfig) {
     roof(-z + a, length - 0.1, -1.16, 1.16)
     roof(-z - a, -z + a, -1.16, x - a)
     roof(-z - a, -z + a, x + a, 1.16)
+    const patch = new Kit(),
+      rim = new Kit()
+    roof(-z - a, -z + a, x - a, x + a, patch)
+    patch.into(roofPatch)
     for (const s of [-1, 1]) {
-      k.box(rust, x + s * (a + 0.002), 2.747, z, 0.004, 0.034, 0.118, undefined, { r: 0 })
-      k.box(rust, x, 2.747, z + s * (a + 0.002), 0.118, 0.034, 0.004, undefined, { r: 0 })
+      rim.box(rust, x + s * (a + 0.002), 2.747, z, 0.004, 0.034, 0.118, undefined, { r: 0 })
+      rim.box(rust, x, 2.747, z + s * (a + 0.002), 0.118, 0.034, 0.004, undefined, { r: 0 })
     }
+    rim.into(roofRim)
   } else roof(0.1, length - 0.1, -1.16, 1.16)
   // Skeletal trailer below the box.
   for (const s of [-1, 1]) {
     k.box(coat, s * 0.46, -0.3, mid, 0.13, 0.3, length - 0.3, ink)
     for (const z of [-1.5, -2.62, -3.74, -10.6]) {
-      k.add(rubber, tyre(0.51, 0.3), s * 1.02, -0.78, z)
-      k.add(coat, tube(0.3, 0.2, 24), s * 1.03, -0.78, z, { at: [0, 0, quarter], tint: 0xa9adab })
-      k.add(iron, tube(0.13, 0.27, 16), s * 1.05, -0.78, z, { at: [0, 0, quarter] })
+      const wheel = group(g, s * 1.02, -0.78, z),
+        hub = new Kit()
+      wheels.push(wheel)
+      hub.add(rubber, tyre(0.51, 0.3), 0, 0, 0)
+      hub.add(coat, tube(0.3, 0.2, 24), s * 0.01, 0, 0, { at: [0, 0, quarter], tint: 0xa9adab })
+      hub.add(iron, tube(0.13, 0.27, 16), s * 0.03, 0, 0, { at: [0, 0, quarter] })
       for (let n = 0; n < 8; n++) {
         const t = (n / 8) * Math.PI * 2
-        k.add(zinc, tube(0.016, 0.03, 6), s * 1.142, -0.78 + Math.cos(t) * 0.2, z + Math.sin(t) * 0.2, {
+        hub.add(zinc, tube(0.016, 0.03, 6), s * 0.122, Math.cos(t) * 0.2, Math.sin(t) * 0.2, {
           at: [0, 0, quarter],
         })
       }
+      hub.into(wheel)
     }
   }
   for (const z of [-1.5, -2.62, -3.74, -10.6]) k.add(iron, tube(0.07, 2), 0, -0.78, z, { at: [0, 0, quarter] })
   for (const z of [-0.4, -4.6, -8, -11.6]) k.box(coat, 0, -0.29, z, 2.2, 0.16, 0.14, ink)
   k.into(g)
-  return g
+  return { g, roofPatch, sidePatch, roofRim, wheels }
 }
 
 /** Torn sheet metal around the G02 opening. Kept out of the evidence blockers. */
@@ -506,7 +558,7 @@ function perforation(scene: T.Scene, lib: Library) {
     new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false }),
   )
   opening.position.set(x, 2.705, z)
-  scene.add(opening)
+  g.add(opening)
   return opening
 }
 
@@ -552,7 +604,8 @@ function leaf(scene: T.Scene, lib: Library, s: number) {
   // Double lip weather gasket on all four edges.
   for (const z of [-0.012, 0.03]) {
     for (const x of [0.002, 1.172]) k.box(rubber, X(x), 1.36, z, 0.016, 2.69, 0.022, undefined, { r: 0.005, tile: 0.3 })
-    for (const y of [0.016, 2.704]) k.box(rubber, X(0.587), y, z, 1.17, 0.016, 0.022, undefined, { r: 0.005, tile: 0.3 })
+    for (const y of [0.016, 2.704])
+      k.box(rubber, X(0.587), y, z, 1.17, 0.016, 0.022, undefined, { r: 0.005, tile: 0.3 })
   }
   for (let i = 0; i < 4; i++) {
     const y = 0.29 + i * 0.697
@@ -561,7 +614,8 @@ function leaf(scene: T.Scene, lib: Library, s: number) {
     k.add(zinc, tube(0.017, 0.19), X(0), y, 0.078)
     for (const dy of [-0.055, 0, 0.055]) k.add(iron, tube(0.025, 0.045), X(0), y + dy, 0.078)
     for (const x of [0.075, 0.12, 0.165])
-      for (const dy of [-0.022, 0.022]) k.add(zinc, tube(0.0095, 0.014, 6), X(x), y + dy, 0.078, { at: [quarter, 0, 0] })
+      for (const dy of [-0.022, 0.022])
+        k.add(zinc, tube(0.0095, 0.014, 6), X(x), y + dy, 0.078, { at: [quarter, 0, 0] })
   }
   for (const x of [0.24, 0.93]) {
     const r = group(g, X(x), 0, 0.14),
@@ -719,8 +773,7 @@ function pallets(scene: T.Scene, lib: Library, cfg: ScenarioConfig) {
             h = 0.346,
             d = 0.566
           const face: FaceUV = (axis, side, q) => {
-            const u =
-              axis === 0 ? 0.5 - (side * q[2]) / d : axis === 1 ? q[0] / w + 0.5 : 0.5 + (side * q[0]) / w
+            const u = axis === 0 ? 0.5 - (side * q[2]) / d : axis === 1 ? q[0] / w + 0.5 : 0.5 + (side * q[0]) / w
             const v = axis === 1 ? 0.5 - q[2] / d : q[1] / h + 0.5
             return cell(axis, side, T.MathUtils.clamp(u, 0, 1), T.MathUtils.clamp(v, 0, 1))
           }
@@ -737,8 +790,7 @@ function pallets(scene: T.Scene, lib: Library, cfg: ScenarioConfig) {
                 axis = Math.abs(n.getX(j)) > 0.5 ? 0 : Math.abs(n.getY(j)) > 0.5 ? 1 : 2,
                 t = b / h + 0.5
               uv.setXY(j, ...face(axis, Math.sign([n.getX(j), n.getY(j), n.getZ(j)][axis]), [a, b, c]))
-              const swell =
-                1 + Math.sin(t * Math.PI) * (0.026 + 0.016 * Math.sin(a * 23 + c * 19 + b * 31 + phase))
+              const swell = 1 + Math.sin(t * Math.PI) * (0.026 + 0.016 * Math.sin(a * 23 + c * 19 + b * 31 + phase))
               q.setXYZ(j, a * swell, b, c * swell)
             }
             carton.computeVertexNormals()
@@ -809,9 +861,19 @@ function forklift(scene: T.Scene, lib: Library) {
   k.add(iron, tube(0.025, 0.36), 0, 1.0, 0.55, { at: [0.5, 0, 0] })
   k.add(rubber, new T.TorusGeometry(0.165, 0.015, 10, 32), 0, 1.17, 0.65, { at: [-1.05, 0, 0] })
   for (const t of [0, 2.1, 4.2])
-    k.box(iron, Math.cos(t) * 0.08, 1.17 + Math.sin(t) * 0.04, 0.65 - Math.sin(t) * 0.07, 0.16, 0.014, 0.022, undefined, {
-      at: [-1.05, 0, t],
-    })
+    k.box(
+      iron,
+      Math.cos(t) * 0.08,
+      1.17 + Math.sin(t) * 0.04,
+      0.65 - Math.sin(t) * 0.07,
+      0.16,
+      0.014,
+      0.022,
+      undefined,
+      {
+        at: [-1.05, 0, t],
+      },
+    )
   for (let i = 0; i < 3; i++) {
     k.add(zinc, tube(0.007, 0.16, 8), 0.2 + i * 0.05, 1.17, 0.46, { at: [-0.2, 0, 0] })
     k.add(rubber, new T.SphereGeometry(0.018, 10, 8), 0.2 + i * 0.05, 1.25, 0.444)
@@ -931,7 +993,9 @@ export function dock(scene: T.Scene, cfg: ScenarioConfig, lib: Library) {
   const entities = new Map<string, T.Object3D>()
   scene.fog = new T.FogExp2(0xb9cdd8, 0.011)
   yard(scene, lib)
+  const trailer = group(scene)
   const body = shell(scene, lib, cfg)
+  trailer.add(body.g)
   if (cfg.id === 'G02') entities.set('hole', perforation(scene, lib))
   const leaves = [-1, 1].map((s) => leaf(scene, lib, s)),
     doors = leaves.map((l) => l.g),
@@ -945,10 +1009,17 @@ export function dock(scene: T.Scene, cfg: ScenarioConfig, lib: Library) {
     .into(doors[1])
   const seal = boltSeal(scene, lib)
   entities.set('seal', seal)
+  trailer.add(...doors, seal)
+  const hole = entities.get('hole')
+  if (hole?.parent) trailer.add(hole.parent)
   const loads = pallets(scene, lib, cfg)
+  const dry = pallets(scene, lib, {
+    ...cfg,
+    pallets: cfg.pallets.filter((p) => p.wet).map((p) => ({ ...p, wet: false })),
+  })
   cfg.pallets.forEach((p, i) => entities.set(p.id, loads[i]))
   entities.set('stowage', loads[0])
   const lift = forklift(scene, lib)
-  const blockers: T.Object3D[] = [body, ...doors, seal, ...loads, lift.truck]
-  return { entities, blockers, doors, rods, seal, pallets: loads, ...lift }
+  const blockers: T.Object3D[] = [body.g, ...doors, seal, ...loads, lift.truck]
+  return { body, trailer, dry, entities, blockers, doors, rods, seal, pallets: loads, ...lift }
 }

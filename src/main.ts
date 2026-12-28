@@ -1,9 +1,7 @@
 import './styles.css'
 import { PerspectiveCamera } from 'three'
 import { renderer } from './rendering/renderer'
-import { DockWorld } from './world/world-adapter-impl'
-import { FirstPerson } from './controls/first-person-controller'
-import { GameController } from './gameplay/game-controller'
+import { ShiftGame } from './gameplay/shiftGame'
 import { hud } from './ui/hud'
 import { profiles } from './rendering/quality'
 const canvas = document.querySelector('canvas')!
@@ -16,11 +14,9 @@ function fit() {
 fit()
 window.addEventListener('resize', fit)
 const display = renderer(canvas, camera)
-const game = new GameController(
-  (s) => new DockWorld(camera, s),
-  new FirstPerson(camera, canvas),
-  (w) => display.draw(w.scene),
-)
+const game = new ShiftGame(camera, canvas, (w) => display.draw(w.scene))
+window.addEventListener('pointerdown', game.audio.arm)
+window.addEventListener('keydown', game.audio.arm)
 let quality = ''
 game.subscribe(() => {
   wide = game.node === 'container_rear'
@@ -30,8 +26,26 @@ game.subscribe(() => {
     display.quality(profiles[game.state.quality])
   }
 })
-hud(game)
+const update = hud(game)
 const debug = {
+  loadSeed: game.loadSeed.bind(game),
+  setEvidenceView: game.setEvidenceView.bind(game),
+  setFixedView: game.setFixedView.bind(game),
+  getShiftState: () => ({
+    ...game.shift,
+    average: game.shift.average,
+    phase: game.life.phase,
+    elapsed: game.life.elapsed,
+    paused: game.paused,
+  }),
+  triggerTruckSwap: game.triggerTruckSwap.bind(game),
+  getResourcePoolStats: () => game.world.pool.stats(),
+  getRendererMemory: display.memory,
+  getPlayer: () => ({
+    position: camera.position.toArray(),
+    direction: camera.getWorldDirection(camera.position.clone()).toArray(),
+    action: game.action,
+  }),
   getState: () => structuredClone({ ...game.state, node: game.node, viewfinder: game.finder }),
   loadScenario: game.loadScenario.bind(game),
   setLanguage: game.setLanguage.bind(game),
@@ -53,7 +67,13 @@ window.__dockDebug = debug
 let last = performance.now()
 function loop(now: number) {
   game.frame((now - last) / 1000)
+  update()
+  game.audio.update(game.life.phase, game.life.elapsed, game.paused || !!game.preview)
   last = now
   requestAnimationFrame(loop)
 }
+document.addEventListener('visibilitychange', () => {
+  last = performance.now()
+  game.audio.update(game.life.phase, game.life.elapsed, game.paused)
+})
 loop(last)

@@ -1,12 +1,13 @@
 import * as T from 'three'
 import type { WorldAdapter } from '../contracts/world-adapter'
 import type { CameraPresetId, CollisionProxy, GameState, QualityProfile } from '../contracts/types'
-import { scenario } from '../scenarios/scenarios'
+import { ResourcePool } from './resourcePool'
+import { truckPose } from './truckMotion'
+import type { Phase } from '../core/truckLifecycle'
 import { views, type View } from '../controls/navigation'
 import { headlamps, lighting } from './lighting/dock-lighting'
 import { acquire, release } from './materials/procedural-materials'
-import { dock } from './models/dock-world'
-import { effects } from './effects/g02-effects'
+
 import { DockMotion, smooth } from './motion/motion-controller'
 const presets: Record<CameraPresetId, View> = {
   S01: views.dock_overview,
@@ -29,6 +30,8 @@ const WHEEL = 0.266
 export class DockWorld implements WorldAdapter {
   scene = new T.Scene()
   motion: DockMotion
+  readonly pool: ResourcePool
+  private moving = false
   private model
   private lights
   private leak
@@ -42,18 +45,30 @@ export class DockWorld implements WorldAdapter {
     s: GameState,
   ) {
     const lib = acquire()
-    this.motion = new DockMotion(s)
-    this.model = dock(this.scene, scenario(s.scenario), lib)
+    this.pool = new ResourcePool(this.scene, lib)
+    this.model = this.pool.model
+    this.leak = this.pool.leak
     this.lights = lighting(this.scene, camera)
     headlamps(this.model.truck)
-    if (s.scenario === 'G02') {
-      this.leak = effects(this.scene, lib)
-      this.model.entities.set('water', this.leak.water)
-    }
+    this.motion = new DockMotion(s)
+    this.reset(s)
+  }
+  reset(s: GameState) {
+    this.frozen = undefined
+    this.moving = false
+    this.spin = 0
+    this.pool.reset(s)
+    this.motion = new DockMotion(s)
     this.sync(s)
   }
+  travel(phase: Phase, time: number) {
+    this.moving = phase !== 'docked'
+    this.pool.rig.apply(truckPose(phase, time))
+  }
   entity(id: string) {
-    return this.model.entities.get(id)
+    return (
+      this.model.entities.get(id) ?? this.model.entities.get(id.replace(/Overview$/, '').replace(/^tag/, ''))
+    )
   }
   bounds(id: string) {
     const o = this.entity(id)
@@ -120,14 +135,23 @@ export class DockWorld implements WorldAdapter {
     const a = this.motion,
       m = this.model
     this.poseSeal()
-    m.rods.forEach((r) => (r.rotation.y = r.userData.swing * a.rod * 1.5))
+    const c = s.incident
+    if (c?.anomalies.includes('seal_damaged') && a.sealY > 1) {
+      m.seal.userData.pin.rotation.z += 0.67
+      m.seal.userData.pin.position.x += 0.026
+      m.seal.userData.body.rotation.z = -0.24
+    } else m.seal.userData.body.rotation.z = 0
+    this.pool.damage.beam.material.uniforms.uTime.value = a.time
+    m.seal.visible = !this.moving || a.sealY > 1
+    m.rods.forEach((r) => (r.rotation.y = r.userData.swing * (this.moving ? 0 : a.rod) * 1.5))
     // The overlapping right leaf leads; the left follows once its gasket clears.
     const lag = a.active === 'open' && !this.frozen ? 9 * Math.sin((Math.PI * a.angle) / 135) : 0
+    const angle = this.moving ? 0 : a.angle
     m.doors.forEach((d, i) => {
-      d.rotation.y = ((i ? a.angle : -Math.max(0, a.angle - lag)) * Math.PI) / 180
+      d.rotation.y = ((i ? angle : -Math.max(0, angle - lag)) * Math.PI) / 180
     })
     const carried = (i: number) => a.active === 'unload' && a.index === i && a.inserted
-    this.leak?.update(a, this.ratio, (i) => !s.pallets[i].unloaded && !carried(i))
+    this.leak?.update(a, this.ratio, (i) => !!s.pallets[i] && !s.pallets[i].unloaded && !carried(i))
     this.flashlight(s.flashlight)
     this.lights.torch.update(this.camera, a.time, !!this.frozen)
     s.pallets.forEach((p, i) => {
@@ -135,6 +159,15 @@ export class DockWorld implements WorldAdapter {
         seep = load.userData.seep as T.Object3D | undefined
       load.position.set(...(p.unloaded ? p.slot : p.origin))
       load.rotation.set(0, p.unloaded ? (-Math.sign(p.slot[0]) * Math.PI) / 2 : 0, 0)
+      if (c?.affected.pallet_shifted?.includes(p.id)) {
+        load.rotation.z = Math.sign(p.origin[0]) * 0.074 * c.severity
+        load.position.y += 0.029 * c.severity
+        load.position.z += 0.12 * c.severity
+      }
+      if (!p.unloaded && this.moving) {
+        load.position.applyQuaternion(m.trailer.quaternion).add(m.trailer.position)
+        load.rotation.y += m.trailer.rotation.y
+      }
       if (seep) seep.visible = !carried(i)
     })
     m.truck.position.set(-5, 0, 4)
