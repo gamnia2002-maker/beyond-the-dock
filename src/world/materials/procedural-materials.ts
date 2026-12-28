@@ -195,6 +195,65 @@ export function enclose(shader: Program) {
       #include <lights_fragment_end>`,
     )
 }
+/**
+ * Weathering in object space. It runs across part and texture seams, so stains climb a whole load
+ * and grime gathers on a whole cab. Bodies may change diffuseColor, roughnessFactor and metalnessFactor.
+ * Each hook below stays a named function because three keys its program cache on the hook source.
+ */
+function weather(shader: Program, body: string) {
+  enclose(shader)
+  shader.vertexShader =
+    'varying vec3 vLocal;\n' +
+    shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vLocal = transformed;')
+  shader.fragmentShader =
+    `varying vec3 vLocal;
+    float gritHash( vec2 p ) {
+      return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 );
+    }
+    float gritNoise( vec2 p ) {
+      vec2 i = floor( p );
+      vec2 f = fract( p );
+      f = f * f * ( 3.0 - 2.0 * f );
+      return mix( mix( gritHash( i ), gritHash( i + vec2( 1.0, 0.0 ) ), f.x ),
+        mix( gritHash( i + vec2( 0.0, 1.0 ) ), gritHash( i + vec2( 1.0, 1.0 ) ), f.x ), f.y );
+    }
+    ` +
+    shader.fragmentShader.replace(
+      '#include <metalnessmap_fragment>',
+      '#include <metalnessmap_fragment>\n' + body,
+    )
+}
+/** Water wicks up the board in uneven fingers and leaves a tide line where each advance dried. */
+function capillary(shader: Program) {
+  weather(
+    shader,
+    `float wickRun = vLocal.x + vLocal.z;
+    float wickTop = 0.46 + 0.22 * gritNoise( vec2( wickRun * 3.1, 2.0 ) )
+      + 0.075 * gritNoise( vec2( wickRun * 13.0, 5.0 ) ) + 0.024 * gritNoise( vec2( wickRun * 47.0, 9.0 ) );
+    float wickSoak = 1.0 - smoothstep( wickTop - 0.05, wickTop + 0.012, vLocal.y );
+    float wickEdge = ( vLocal.y - wickTop ) * 64.0;
+    float wickOld = ( vLocal.y - wickTop * 0.66 - 0.05 ) * 88.0;
+    float wickTide = exp( -wickEdge * wickEdge ) + 0.55 * exp( -wickOld * wickOld );
+    float wickPool = 1.0 - smoothstep( 0.14, 0.34, vLocal.y );
+    diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 0.68, 0.61, 0.55 ), wickSoak );
+    diffuseColor.rgb *= 1.0 - 0.38 * min( wickTide, 1.0 ) - 0.22 * wickPool;
+    roughnessFactor = mix( roughnessFactor, 0.3, wickSoak * ( 0.55 + 0.35 * wickPool ) );`,
+  )
+}
+/** Metallic base coat under road film. Spray climbs from the wheels and dulls the flake. */
+function roadwear(shader: Program) {
+  weather(
+    shader,
+    `vec2 roadFlow = vLocal.zy + vec2( vLocal.x, 0.0 );
+    float roadFilm = 0.6 * gritNoise( roadFlow * vec2( 5.0, 2.2 ) ) + 0.4 * gritNoise( roadFlow * vec2( 23.0, 7.0 ) );
+    float roadRun = smoothstep( 0.62, 0.95, gritNoise( vec2( roadFlow.x * 31.0, roadFlow.y * 1.3 ) ) );
+    float roadLow = 1.0 - smoothstep( -0.35, 0.75, vLocal.y );
+    float roadGrime = clamp( roadLow * ( 0.2 + 0.75 * roadFilm ) + 0.07 * roadFilm + 0.09 * roadRun, 0.0, 0.8 );
+    diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.12, 0.1, 0.078 ), roadGrime );
+    roughnessFactor = mix( roughnessFactor, 0.84, roadGrime );
+    metalnessFactor = 0.42 * ( 1.0 - roadGrime );`,
+  )
+}
 /** Film is nearly invisible until it catches light, so specular energy also raises coverage. */
 function glaze(shader: Program) {
   enclose(shader)
@@ -221,7 +280,7 @@ function write(c: Ctx, str: string, x: number, y: number, size: number, color: s
 }
 function bars(c: Ctx, r: () => number, x: number, y: number, w: number, h: number) {
   c.fillStyle = '#14171a'
-  for (let i = x; i < x + w; ) {
+  for (let i = x; i < x + w;) {
     const k = 1 + Math.floor(r() * 4)
     c.fillRect(i, y, k, h)
     i += k + 1 + Math.floor(r() * 4)
@@ -229,15 +288,22 @@ function bars(c: Ctx, r: () => number, x: number, y: number, w: number, h: numbe
 }
 function sheet() {
   const r = random(911)
-  const plain = (str: string, color: string): Paint => (c, w, h) => write(c, str, w / 2, h * 0.54, h * 0.92, color, w * 0.96)
-  const sign = (rows: string[], bg: string, fg: string): Paint => (c, w, h) => {
-    c.fillStyle = bg
-    c.fillRect(0, 0, w, h)
-    c.strokeStyle = fg
-    c.lineWidth = 6
-    c.strokeRect(9, 9, w - 18, h - 18)
-    rows.forEach((v, i) => write(c, v, w / 2, (h * (i + 0.62)) / (rows.length + 0.2), (h * 0.74) / rows.length, fg, w * 0.86))
-  }
+  const plain =
+    (str: string, color: string): Paint =>
+    (c, w, h) =>
+      write(c, str, w / 2, h * 0.54, h * 0.92, color, w * 0.96)
+  const sign =
+    (rows: string[], bg: string, fg: string): Paint =>
+    (c, w, h) => {
+      c.fillStyle = bg
+      c.fillRect(0, 0, w, h)
+      c.strokeStyle = fg
+      c.lineWidth = 6
+      c.strokeRect(9, 9, w - 18, h - 18)
+      rows.forEach((v, i) =>
+        write(c, v, w / 2, (h * (i + 0.62)) / (rows.length + 0.2), (h * 0.74) / rows.length, fg, w * 0.86),
+      )
+    }
   const ids = Array.from({ length: 12 }, (_, i) => 'P' + String(i + 1).padStart(2, '0'))
   const items: [string, number, number, Paint][] = [
     ['number', 1024, 136, plain('BTDK 409281 7', '#f4f0df')],
@@ -293,9 +359,12 @@ function sheet() {
       },
     ],
     ['load', 300, 140, sign(['2.5 T'], '#1b2023', '#f3b51c')],
-    ...['01', '02', '03', '04'].map(
-      (n): [string, number, number, Paint] => ['bay' + n, 220, 200, sign([n], '#172735', '#f6c33a')],
-    ),
+    ...['01', '02', '03', '04'].map((n): [string, number, number, Paint] => [
+      'bay' + n,
+      220,
+      200,
+      sign([n], '#172735', '#f6c33a'),
+    ]),
     ...ids.map((id): [string, number, number, Paint] => [
       id,
       320,
@@ -817,7 +886,8 @@ function make() {
   })
   const zinc = pbr(16, 256, '#a7adaf', 104, 225, 1.1, (l) => {
     const { c, r, s } = l
-    for (let i = 0; i < 40; i++) blob(c, s, r() * s, r() * s, 14 + r() * 34, 12 + r() * 26, r() < 0.5 ? '205,210,212' : '94,100,102', 0.24)
+    for (let i = 0; i < 40; i++)
+      blob(c, s, r() * s, r() * s, 14 + r() * 34, 12 + r() * 26, r() < 0.5 ? '205,210,212' : '94,100,102', 0.24)
     speckle(l, 1500, 0.08)
     for (let i = 0; i < 9; i++) blob(c, s, r() * s, r() * s, 6 + r() * 12, 5 + r() * 9, '112,60,30', 0.4)
   })
@@ -855,7 +925,7 @@ function make() {
     for (let i = 0; i < 16; i++) blob(c, s, r() * s, r() * s, 60, 34, '56,34,22', 0.3)
   })
   const rust = pbr(19, 256, '#6d351b', 226, 40, 3.6, (l) => {
-    const { c, h, r, s } = l
+    const { c, h, o, r, s } = l
     for (let i = 0; i < 170; i++) {
       const x = r() * s,
         y = r() * s,
@@ -863,6 +933,91 @@ function make() {
       blob(c, s, x, y, k, k, r() < 0.5 ? '164,84,36' : '38,17,9', 0.5)
       blob(h, s, x, y, k, k * 0.7, r() < 0.5 ? '255,255,255' : '0,0,0', 0.34)
     }
+    // Scale flakes away in places and leaves pitted bright metal.
+    for (let i = 0; i < 26; i++) {
+      const x = r() * s,
+        y = r() * s,
+        k = 2 + r() * 7
+      blob(c, s, x, y, k, k * 0.6, '150,140,130', 0.55)
+      blob(o, s, x, y, k, k * 0.6, '230,104,205', 0.85)
+      blob(h, s, x, y, k, k * 0.6, '20,20,20', 0.5)
+    }
+  })
+  // Perished rubber: chalky bloom and cracks running across the strip.
+  const perished = pbr(43, 256, '#34322e', 232, 0, 3.2, (l) => {
+    const { c, h, o, r, s } = l
+    speckle(l, 4200, 0.09, 1.4)
+    for (let i = 0; i < 24; i++) blob(c, s, r() * s, r() * s, 14 + r() * 38, 8 + r() * 22, '150,142,126', 0.2)
+    for (let i = 0; i < 74; i++) {
+      const x = r() * s,
+        y = r() * s,
+        len = 18 + r() * 90,
+        path = Array.from({ length: 7 }, (_, n) => [x + (len * n) / 6, y + (r() - 0.5) * 9])
+      for (const ox of [-s, 0]) {
+        const at = path.map(([px, py]) => [px + ox, py])
+        line(c, 'rgba(8,7,6,0.85)', 1 + r() * 2.2, at)
+        line(h, 'rgba(0,0,0,0.75)', 1.4 + r() * 2.6, at)
+        line(o, orm(80, 250, 0), 2, at)
+      }
+    }
+  })
+  // Raw side of torn board: open flutes and loose kraft fibre.
+  const flute = pbr(44, 256, '#b58d5e', 226, 0, 3, (l) => {
+    const { c, h, r, s } = l
+    for (let i = 0; i < 32; i++) {
+      c.fillStyle = 'rgba(74,46,22,0.34)'
+      c.fillRect(i * 8, 0, 3, s)
+      h.fillStyle = 'rgba(0,0,0,0.55)'
+      h.fillRect(i * 8, 0, 4, s)
+    }
+    for (let i = 0; i < 260; i++) {
+      const x = r() * s,
+        y = r() * s
+      line(c, r() < 0.6 ? 'rgba(236,206,160,0.5)' : 'rgba(70,42,20,0.4)', 0.8, [
+        [x, y],
+        [x + r() * 16 - 8, y + r() * 16 - 8],
+      ])
+    }
+    speckle(l, 1800, 0.08)
+  })
+  /** Vertical runs fed from the top edge. Shared by rust weeping and dirty water. */
+  const runs = (seed: number, rgb: string, count: number, top: number) =>
+    paint(256, 512, (c, w, h) => {
+      const r = random(seed)
+      for (let i = 0; i < count; i++) {
+        const x = w * (0.5 + (r() - 0.5) * (0.3 + r() * 0.56)),
+          len = h * (0.18 + Math.pow(r(), 1.7) * 0.8),
+          k = 1.5 + r() * 9
+        for (const spread of [2.2, 1]) {
+          const g = c.createLinearGradient(0, 0, 0, len)
+          g.addColorStop(0, `rgba(${rgb},${top / spread})`)
+          g.addColorStop(0.65, `rgba(${rgb},${(top * 0.5) / spread})`)
+          g.addColorStop(1, `rgba(${rgb},0)`)
+          c.fillStyle = g
+          c.fillRect(x - (k * spread) / 2, 0, k * spread, len)
+        }
+        // Each run ends in a heavier bead.
+        blob(c, 4096, x, len * 0.9, k * 0.8, k * 2.6, rgb, top * 0.6)
+      }
+    })
+  const bleed = runs(41, '104,44,16', 34, 0.42),
+    seepage = runs(42, '13,11,9', 40, 0.5)
+  // Corrosion bloom around an opening. The centre stays clear so the daylight is never veiled.
+  const scab = paint(256, 256, (c, w) => {
+    const r = random(45),
+      m = w / 2
+    for (let i = 0; i < 150; i++) {
+      const a = r() * Math.PI * 2,
+        d = m * (0.24 + Math.pow(r(), 1.8) * 0.6),
+        k = 5 + r() * 19 * (1.2 - d / m)
+      blob(c, 4096, m + Math.cos(a) * d, m + Math.sin(a) * d, k, k * 0.8, r() < 0.6 ? '122,54,20' : '48,22,12', 0.6)
+    }
+    c.globalCompositeOperation = 'destination-out'
+    c.fillStyle = '#000'
+    c.beginPath()
+    c.arc(m, m, m * 0.19, 0, 7)
+    c.fill()
+    c.globalCompositeOperation = 'source-over'
   })
   const ripple = pbr(23, 256, '#ffffff', 10, 0, 1.6, ({ h, r, s }) => {
     for (let i = 0; i < 150; i++) {
@@ -871,31 +1026,33 @@ function make() {
     }
   })
   /** Puddle coverage in metres: 1.78 across the deck, 1.0 along it. */
-  const pool = (soft: number, grow: number, color: string, a: number): Paint => (c, w, h) => {
-    const r = random(29)
-    c.fillStyle = color
-    for (const [x, z, rx, rz] of [
-      [0.49, 0.5, 0.4, 0.25],
-      [0.3, 0.42, 0.24, 0.24],
-      [0.68, 0.6, 0.3, 0.23],
-      [0.95, 0.47, 0.34, 0.16],
-      [1.24, 0.52, 0.27, 0.13],
-      [1.46, 0.5, 0.15, 0.08],
-    ])
-      for (let i = 0; i < 9; i++) {
-        const k = grow * (1 + soft * (i / 8 - 0.4)),
-          p = r() * 6
-        c.globalAlpha = a
-        c.beginPath()
-        for (let n = 0; n <= 40; n++) {
-          const t = (n / 40) * Math.PI * 2,
-            q = k * (1 + 0.055 * Math.sin(t * 3 + p) + 0.035 * Math.sin(t * 7 + p))
-          c.lineTo(((x + Math.cos(t) * rx * q) / 1.78) * w, (z + Math.sin(t) * rz * q) * h)
+  const pool =
+    (soft: number, grow: number, color: string, a: number): Paint =>
+    (c, w, h) => {
+      const r = random(29)
+      c.fillStyle = color
+      for (const [x, z, rx, rz] of [
+        [0.49, 0.5, 0.4, 0.25],
+        [0.3, 0.42, 0.24, 0.24],
+        [0.68, 0.6, 0.3, 0.23],
+        [0.95, 0.47, 0.34, 0.16],
+        [1.24, 0.52, 0.27, 0.13],
+        [1.46, 0.5, 0.15, 0.08],
+      ])
+        for (let i = 0; i < 9; i++) {
+          const k = grow * (1 + soft * (i / 8 - 0.4)),
+            p = r() * 6
+          c.globalAlpha = a
+          c.beginPath()
+          for (let n = 0; n <= 40; n++) {
+            const t = (n / 40) * Math.PI * 2,
+              q = k * (1 + 0.055 * Math.sin(t * 3 + p) + 0.035 * Math.sin(t * 7 + p))
+            c.lineTo(((x + Math.cos(t) * rx * q) / 1.78) * w, (z + Math.sin(t) * rz * q) * h)
+          }
+          c.fill()
         }
-        c.fill()
-      }
-    c.globalAlpha = 1
-  }
+      c.globalAlpha = 1
+    }
   const mask = canvas(512, 256)
   fill(mask.c, 512, '#000')
   pool(0.1, 1, '#fff', 0.5)(mask.c, 512, 256)
@@ -930,11 +1087,11 @@ function make() {
       blob(c, w, r() * w, y, k, 4 + r() * 13, '255,250,242', 0.3)
     }
   })
-  const damp = (map: T.Texture) => {
+  const damp = (map: T.Texture, roughness = 0.22) => {
     const m = new T.MeshStandardMaterial({
       map,
       transparent: true,
-      roughness: 0.22,
+      roughness,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -1,
@@ -955,6 +1112,53 @@ function make() {
   print.onBeforeCompile = enclose
   const dry = film(false),
     beaded = film(true)
+  const soaked = solid(cartons(true))
+  soaked.onBeforeCompile = capillary
+  const paintwork = new T.MeshPhysicalMaterial({
+    map: coat.map,
+    normalMap: coat.normalMap,
+    normalScale: new T.Vector2(0.22, 0.22),
+    roughnessMap: coat.orm,
+    metalnessMap: coat.orm,
+    aoMap: coat.orm,
+    roughness: 0.66,
+    metalness: 1,
+    vertexColors: true,
+    clearcoat: 0.7,
+    clearcoatRoughness: 0.14,
+  })
+  paintwork.onBeforeCompile = roadwear
+  // Torn film folds on itself, so it is denser and brighter than the tensioned sleeve.
+  const shred = new T.MeshPhysicalMaterial({
+    color: 0xe9f3f6,
+    normalMap: dry.normalMap,
+    roughness: 0.11,
+    clearcoat: 1,
+    clearcoatRoughness: 0.05,
+    transparent: true,
+    opacity: 0.2,
+    depthWrite: false,
+    side: T.DoubleSide,
+  })
+  shred.onBeforeCompile = glaze
+  const puddle = new T.MeshPhysicalMaterial({
+    color: 0x0a1114,
+    roughness: 0.03,
+    clearcoat: 1,
+    clearcoatRoughness: 0.02,
+    transparent: true,
+    opacity: 0.5,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  })
+  puddle.onBeforeCompile = glaze
+  const gloss = (color: number, metalness: number, roughness: number) => {
+    const m = new T.MeshStandardMaterial({ color, metalness, roughness, vertexColors: true })
+    m.onBeforeCompile = enclose
+    return keep(m)
+  }
   const lib = {
     steel: solid(steel),
     coat: solid(coat),
@@ -962,8 +1166,18 @@ function make() {
     deck: solid(deck),
     timber: solid(timber),
     carton: solid(cartons(false)),
-    soaked: solid(cartons(true)),
+    soaked,
+    flute: solid(flute),
     rubber: solid(rubber),
+    perished: solid(perished),
+    paintwork: keep(paintwork),
+    chrome: gloss(0xdde2e4, 1, 0.13),
+    glass: gloss(0x25353d, 0.86, 0.05),
+    shred: keep(shred),
+    puddle: keep(puddle),
+    bleed: damp(bleed, 0.88),
+    scab: damp(scab, 0.92),
+    seepage: damp(seepage),
     concrete: solid(concrete),
     hazard: solid(hazard),
     zinc: solid(zinc),
@@ -991,8 +1205,7 @@ function make() {
     poolMask,
     halo,
   ])
-  for (const m of made)
-    for (const v of Object.values(m)) if (v instanceof T.Texture) textures.add(v)
+  for (const m of made) for (const v of Object.values(m)) if (v instanceof T.Texture) textures.add(v)
   return {
     lib,
     dispose() {
@@ -1019,4 +1232,35 @@ export function release() {
     shared.dispose()
     shared = undefined
   })
+}
+
+/** Repaint only mutable atlas cells. The original CanvasTexture stays on the GPU. */
+export function stamp(lib: Library, number: string, seal: string) {
+  const map = lib.print.map!,
+    canvas = map.image as HTMLCanvasElement
+  const c = canvas.getContext('2d')!
+  for (const [key, text] of [
+    ['prefix', number.slice(0, 4)],
+    ['number', number],
+    ['seal', seal],
+  ]) {
+    const [u, v, r, t] = decal(key),
+      w = (r - u) * canvas.width,
+      h = (t - v) * canvas.height
+    c.save()
+    c.translate(u * canvas.width, (1 - t) * canvas.height)
+    c.clearRect(0, 0, w, h)
+    if (key === 'seal') {
+      c.fillStyle = '#f5b718'
+      c.fillRect(0, 0, w, h)
+      c.fillStyle = '#b3261c'
+      c.fillRect(0, 0, w, 16)
+      c.fillRect(0, h - 16, w, 16)
+      // A bright lower lip makes the serial read as moulded, not printed on.
+      write(c, text, w / 2 + 2, h * 0.53 + 3, 104, '#ffe08c', w * 0.94)
+      write(c, text, w / 2, h * 0.53, 104, '#0b0d0e', w * 0.94)
+    } else write(c, text, w / 2, h * 0.54, h * 0.92, '#f4f0df', w * 0.96)
+    c.restore()
+  }
+  map.needsUpdate = true
 }

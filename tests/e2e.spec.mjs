@@ -2,10 +2,10 @@ import { test, expect } from '@playwright/test'
 
 for (const [name, width, height] of [
   ['desktop', 1440, 900],
-  ['iphone', 390, 844],
+  ['iphone', 844, 390],
 ]) {
   test.describe(name, () => {
-    test.use({ viewport: { width, height }, hasTouch: width === 390, isMobile: width === 390 })
+    test.use({ viewport: { width, height }, hasTouch: width === 844, isMobile: width === 844 })
     let errors
     test.beforeEach(async ({ page }) => {
       errors = []
@@ -15,8 +15,7 @@ for (const [name, width, height] of [
       page.on('pageerror', (e) => errors.push(e.message))
       page.on('request', (req) => {
         const u = new URL(req.url())
-        if (!['localhost', '127.0.0.1'].includes(u.hostname) && u.protocol !== 'data:')
-          errors.push(req.url())
+        if (!['localhost', '127.0.0.1'].includes(u.hostname) && u.protocol !== 'data:') errors.push(req.url())
       })
       await page.goto('/')
       await page.waitForFunction(() => !!window.__dockDebug)
@@ -25,53 +24,110 @@ for (const [name, width, height] of [
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
       expect(errors).toEqual([])
     })
-    for (const scenario of ['G01', 'G02']) {
-      test(scenario + ' inspection and signed report', async ({ page }) => {
-        const click = (id) => page.locator('main [data-id="' + id + '"]').click()
-        const state = () => page.evaluate(() => window.__dockDebug.getState())
-        const step = (seconds) => page.evaluate((dt) => window.__dockDebug.stepSim(dt), seconds)
-        await page.selectOption('#scenario', scenario)
-        await click('camera')
-        await click('language')
-        expect((await state()).language).toBe('en')
-        await click('inspect')
-        await step(1)
-        await click('camera')
-        expect((await state()).photos.flatMap((p) => p.hits)).toContain('seal')
-        await page.reload()
-        await page.waitForFunction(() => !!window.__dockDebug)
-        expect((await state()).photos.length).toBe(2)
-        for (const q of ['low', 'high', 'medium']) {
-          await page.selectOption('#quality', q)
-          expect((await state()).quality).toBe(q)
-          expect((await state()).photos.length).toBe(2)
+    test('portrait suspends the shift and preserves progress', async ({ page }) => {
+      await page.keyboard.press('c')
+      const before = await page.evaluate(() => window.__dockDebug.getState())
+      await page.setViewportSize({ width: 390, height: 844 })
+      await expect(page.locator('#rotate')).toBeVisible()
+      await expect(page.locator('#rotate')).toContainText('請將手機橫向握持')
+      expect(await page.evaluate(() => window.__dockDebug.getShiftState().paused)).toBe(true)
+      await page.keyboard.press('c')
+      await page.setViewportSize({ width, height })
+      await expect(page.locator('#rotate')).toBeHidden()
+      expect(await page.evaluate(() => window.__dockDebug.getState())).toEqual(before)
+    })
+    test('sequential truck exchange keeps the document and renderer alive', async ({ page }) => {
+      const result = await page.evaluate(() => {
+        const d = window.__dockDebug
+        window.sceneToken = document.querySelector('canvas')
+        const seed = d.getState().incident.seed
+        const first = d.triggerTruckSwap(),
+          second = d.triggerTruckSwap()
+        d.stepSim(7)
+        const departing = d.getShiftState().phase
+        d.stepSim(2)
+        const arriving = d.getShiftState().phase
+        d.stepSim(8)
+        return {
+          first,
+          second,
+          departing,
+          arriving,
+          phase: d.getShiftState().phase,
+          newSeed: d.getState().incident.seed !== seed,
         }
-        for (const action of ['cut', 'unlock', 'open']) {
-          await click(action)
-          await step(2)
-        }
-        await click('camera')
-        if (scenario === 'G02') {
-          await click('container_rear')
-          await step(1)
-          await click('camera')
-        }
-        await click('unload')
-        await step(50)
-        for (let i = 1; i <= 12; i++) {
-          await click('P' + String(i).padStart(2, '0'))
-          if (scenario === 'G01' ? i === 1 : i >= 9 && i <= 11) await click('camera')
-        }
-        await click('pod')
-        if (scenario === 'G02') {
-          await page.locator('[value="qualified"]').check()
-          await page.locator('#wet').check()
-        }
-        await page.locator('form button').click()
-        expect((await state()).report.score).toBe(100)
-        await expect(page.locator('dialog')).toContainText('Gary Chen')
       })
-    }
+      expect(result).toEqual({
+        first: true,
+        second: false,
+        departing: 'departing',
+        arriving: 'arriving',
+        phase: 'docked',
+        newSeed: true,
+      })
+      expect(await page.evaluate(() => window.sceneToken === document.querySelector('canvas'))).toBe(true)
+    })
+    test('twenty swaps reuse warmed geometry and textures', async ({ page }) => {
+      const stats = await page.evaluate(() => {
+        const d = window.__dockDebug
+        for (let i = 1; i <= 10; i++) d.setFixedView('S' + String(i).padStart(2, '0'))
+        for (let i = 0; i < 100; i++) {
+          d.loadSeed(i)
+          if (d.getState().incident.anomalies.includes('side_perforation')) break
+        }
+        const first = d.getResourcePoolStats(),
+          memory = d.getRendererMemory()
+        for (let i = 0; i < 20; i++) d.triggerTruckSwap(true)
+        return { first, last: d.getResourcePoolStats(), memory, after: d.getRendererMemory() }
+      })
+      expect(stats.last.palletSlots).toEqual(stats.first.palletSlots)
+      expect(stats.last.trailer).toBe(stats.first.trailer)
+      expect(stats.after.geometries).toBeLessThanOrEqual(stats.memory.geometries)
+      expect(stats.after.textures).toBeLessThanOrEqual(stats.memory.textures)
+    })
+    test('signing, reload, safety confirmation and next arrival', async ({ page }) => {
+      await page.evaluate(() => {
+        const d = window.__dockDebug
+        for (const action of ['inspect', 'cut', 'unlock', 'open', 'unload']) {
+          d.performAction(action)
+          d.stepSim(action === 'unload' ? 50 : 2)
+        }
+        for (const p of d.getState().pallets) d.performAction(p.id)
+        d.performAction('pod')
+        d.signPod({ type: 'clean', record: { exceptions: [] }, eir: { exceptions: [] } })
+      })
+      await expect(page.locator('[data-id=release]')).toBeVisible()
+      await page.reload()
+      await page.waitForFunction(() => !!window.__dockDebug)
+      expect(await page.evaluate(() => window.__dockDebug.getShiftState().processed)).toBe(1)
+      await page.locator('[data-id=release]').click()
+      expect(await page.evaluate(() => window.__dockDebug.getShiftState().phase)).toBe('docked')
+      await page.locator('[data-id=safe]').click()
+      await page.evaluate(() => window.__dockDebug.stepSim(17))
+      const state = await page.evaluate(() => window.__dockDebug.getState())
+      expect(state.stage).toBe('arrival_exterior')
+      expect(state.photos).toEqual([])
+      await page.keyboard.press('Tab')
+      await page.locator('[data-id=prior]').click()
+      await expect(page.locator('dialog')).toContainText('上一車紀錄')
+    })
+    test('ten landscape views', async ({ page }, info) => {
+      for (let i = 1; i <= 10; i++) {
+        const id = 'S' + String(i).padStart(2, '0')
+        const meta = await page.evaluate((id) => window.__dockDebug.setFixedView(id), id)
+        expect(meta.id).toBe(id)
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+        if (i === 10) await expect(page.locator('dialog')).toContainText('放行並迎接下一車')
+        await page.screenshot({ path: info.outputPath(name + '-' + id + '.png') })
+      }
+    })
+    test('additional deterministic evidence fixtures', async ({ page }, info) => {
+      for (const type of ['seal_mismatch', 'shortage', 'side_perforation']) {
+        const incident = await page.evaluate((type) => window.__dockDebug.setEvidenceView(type), type)
+        expect(incident.anomalies).toEqual([type])
+        await page.screenshot({ path: info.outputPath(name + '-' + type + '.png') })
+      }
+    })
     test('six fixed views', async ({ page }, info) => {
       for (const id of ['S01', 'S02', 'S03', 'S04', 'S05', 'S06']) {
         const result = await page.evaluate((id) => {
@@ -86,7 +142,7 @@ for (const [name, width, height] of [
         }, id)
         expect(result.meta.preset).toBe(id)
         expect(result.colors).toBeGreaterThan(24)
-        await page.screenshot({ path: info.outputPath(name + '-' + id + '.png') })
+        await page.screenshot({ path: info.outputPath(name + '-legacy-' + id + '.png') })
       }
     })
   })

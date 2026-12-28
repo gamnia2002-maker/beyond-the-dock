@@ -6,3 +6,4 @@ playwright-report/
 .DS_Store
 *.log
 stage2-verify/
+v02-verify/

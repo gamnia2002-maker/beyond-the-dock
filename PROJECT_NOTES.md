@@ -1,3 +1,52 @@
+# BEYOND THE DOCK v0.2 / Continuous Shift Edition
+
+Gary Chen
+
+## Round 1 and 2
+
+The default session starts with an unknown load. Walk using WASD or the left stick. Drag on the right to aim. C saves the current camera image, F switches the light, Tab opens the clipboard and Esc pauses. The right apron steps lead outside. In portrait or while the tab is hidden the fixed clock stops and input ownership clears.
+
+Photograph the exterior, approach the seal, compare its number with the manifest and record it before cutting. Use E for the available action. After unlocking, stand two metres back and face the doors. Record the original load before unloading. Photograph defects in context and close up. Return to the door approach to start the forklift. Walk along the staging lanes and aim at each label to tally. Record P01 and any affected labels. For shortages photograph the empty container and enter the actual count.
+
+Open the board to complete POD and any applicable EIR. Enter affected IDs separated by commas. A signed receipt settles once. Review the report, confirm clearance and release, or end the shift. An eight second exit precedes an eight second reverse approach. The clipboard retains access to the preceding record. Settings allow a shift to end early.
+
+The current session and counters share one local snapshot under btdk.shift.2. The dock-shifts IndexedDB archive stores truck snapshots and JPEGs under shift / truck / photo keys. A storage warning means that some evidence may only be in memory. Keep the tab open. No automatic pruning or upload occurs.
+
+## Contracts for Round 3
+
+* src/core/incidentGenerator.ts owns deterministic cases. Version 1 uses a permutation per block of 100 seeds for 18 / 45 / 27 / 10. The supplied weights are training weights. Generated loads use 0.78 m wide pallets centred at ±0.715 m for a 0.65 m aisle. G01 and G02 retain the earlier layout.
+* src/core/incidentRules.ts maps evidence and structured exceptions. Scoring allocates 25 exterior, 30 interior, 15 tally, 10 procedure and 20 receipts. For an equipment handover the last 20 split into 12 POD and 8 EIR. Equipment observations on POD are optional. Count, seal and affected IDs must match. The streak requires at least 90 and no critical miss.
+* src/world/resourcePool.ts owns both skins, dry and wet variants, decal refresh and the rig. ResourcePool.reset changes active slots and entity bindings. Keep inactive parts attached for disposal. The renderer warms the variants on its first draw.
+* src/world/damageVariants.ts exposes damageVariants(...).configure, side, gasket, tear and beam. Keep evidence markers and ray exclusions aligned with any new details. src/world/effects/g02-effects.ts independently enables the roof shaft and water.
+* src/world/truckMotion.ts exports truckPose, wheelRadius and tractor(...).apply. The fifth wheel is the cab pivot. Signed arc length drives roll. Tail, reverse, brake, settle and vibration values are independent of the workflow. DockWorld.travel applies these poses. TruckAudio supplies local gesture-armed sound.
+* src/ui/hud.ts binds actions. src/styles.css owns presentation. The original scenarios and setPreset compositions remain available for comparison.
+
+## Round 3 presentation
+
+* **Anomalies.** src/world/damageVariants.ts builds every defect once and keeps it attached to the scene. configure only toggles visibility, moves pooled parts between loads and rewrites existing vertex buffers, so an exchange allocates nothing. Openings have a closed torn section with real thickness. The crushed corner replaces one merged carton with a subdivided shell, board liner, flaps, contents and film. The shift strains and snaps banding. The damaged bolt and split barrel swap with the intact parts inside the same seal groups. The side rust mesh must stay the first child because it is the evidence target.
+* **Rays.** Beams, dust, glare, stains, puddles, film shreds and lamp bloom have an empty raycast. New translucent parts need the same treatment.
+* **Materials.** The weather hook adds stains and grime in object space, continuous across parts. Each hook must stay a separate named function because the renderer keys its program cache on the hook source. Wet board uses capillary and the cab uses roadwear.
+* **Tractor.** Origin is the fifth wheel. The cab group yaws, its inner group pitches and shakes on springs, and the front knuckles steer. Both drive axles moved from the trailer to the tractor. Steer and articulation stay below the angle where the drive guards would meet the trailer rails.
+* **Motion.** truckPose still covers 22 m in each eight second phase with the same signed roll. Departure has a 0.6 s engine start, a 2.2 s launch and a cruise. Arrival launches, cruises, brakes from 5 s and stops at 7.8 s. One shadowless point light follows the rear lamps and stays in the light count at zero intensity, which avoids shader recompiles.
+* **Exchange.** Container identity changes at 22 m while the yard is visible. A bidirectional terminal carrier crosses at z = -6.5 and is centred at that instant, so its load covers the change from the permitted standing area.
+* **HUD.** Selectors, data-id values and handlers are unchanged. The header gained a streak pill and the shutter is the only round key. Backdrop blur is used only on the dialog, where play is paused.
+
+## Acceptance hooks
+
+Use window.__dockDebug.setFixedView with S01 overview, S02 hardware, S03 interior, S04 aperture, S05 water, S06 shifted and crushed cartons, S07 forklift, S08 departure, S09 reverse docking or S10 debrief. setEvidenceView provides seal_mismatch, shortage and side_perforation. loadSeed opens a reproducible debug load. getPlayer, getShiftState, triggerTruckSwap, getResourcePoolStats and getRendererMemory support inspection. Debug fixtures do not replace the saved procedural shift.
+
+Vitest covers 10,000 seeds, physical evidence, motion, storage, reload and pooled object identity. The browser suite targets 844 × 390 and 1440 × 900. ## Round 4 acceptance
+
+* Status: v0.2 Round 3 and Round 4 are complete on the local branch feat/v0.2-continuous-shift. The branch is not pushed, merged or deployed; review stays with the coordinator.
+* Vitest: 34/34 passed across 5 files. npm run build: 0 errors. Bundles: index HTML 0.67 kB, index CSS 8.98 kB, index JS 153.69 kB, scene JS 520.29 kB.
+* Playwright: 14/14 passed, 0 failed, in one uninterrupted pass of 15.5 minutes with 1 worker, covering desktop 1440 × 900 and iPhone landscape 844 × 390.
+* Screenshots: 20 unedited acceptance captures, S01 to S10 on desktop 1440 × 900 at 1x and iPhone landscape 844 × 390 at 2x (1688 × 780 pixels), kept outside git in v02-verify/shots.
+* Still external: GPU memory readings on real hardware, device frame rate and the 30 minute Safari run.
+
+## Archived v0.1 reference
+
+The following describes the original exercise and its regression fixtures. The v0.2 instructions above supersede its default controls, persistence and layout.
+
 # BEYOND THE DOCK v0.1
 
 Gary Chen

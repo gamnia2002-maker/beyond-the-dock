@@ -1,10 +1,9 @@
-import type { GameController } from '../gameplay/game-controller'
+import type { ShiftGame } from '../gameplay/shiftGame'
+import type { QualityLevel } from '../contracts/types'
 import { messages } from './i18n'
-import { stages, type ScenarioId, type QualityLevel } from '../contracts/types'
-import { scenario } from '../scenarios/scenarios'
-import { nodes } from '../controls/navigation'
+import { joystick } from '../controls/freeMovement'
 import { next } from '../core/state-machine'
-import { recorded } from '../evidence/evidence-scorer'
+import { decision, receiptForm } from './receipts'
 const paths: Record<string, string> = {
   camera: 'M3 7h4l2-3h6l2 3h4v13H3z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
   flashlight: 'M5 3h14v4l-4 5v9H9v-9L5 7z M5 7h14 M12 14v2',
@@ -19,220 +18,292 @@ const paths: Record<string, string> = {
   box: 'M3 7l9-5 9 5v10l-9 5-9-5z M3 7l9 5 9-5M12 12v10M8 4l9 5',
 }
 const icon = (id: string) => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[id]}"/></svg>`
-export function hud(game: GameController) {
+paths.pause = 'M7 4h3v16H7z M14 4h3v16h-3z'
+paths.rotate = 'M8 5h13v9H8z M4 6a10 10 0 0 0 12 14 M12 17l4 3-3 3'
+paths.streak = 'M12 3l2.6 5.6 6 .7-4.4 4.1 1.2 6L12 16.4 6.6 19.4l1.2-6L3.4 9.3l6-.7z'
+export function hud(game: ShiftGame) {
   const root = document.querySelector('main')!,
     dialog = document.querySelector('dialog')!,
     toast = document.querySelector('output')!
-  let timer = 0,
-    change: ScenarioId | undefined
-  const tr = (id: string) => messages[game.state.language][id] || id
-  const button = (id: string, content: string, cls = '', disabled = false) =>
-    `<button data-id="${id}" class="${cls}" aria-label="${tr(id)}" title="${tr(id)}" ${disabled ? 'disabled' : ''}>${content}</button>`
-  const tool = (id: string, cls = '') => button(id, icon(id), cls)
-  function flash(text: string) {
-    clearTimeout(timer)
-    toast.textContent = text
-    toast.className = 'show'
-    timer = window.setTimeout(() => (toast.className = ''), 1800)
+  const t = (k: string) => {
+    const m = messages[game.state.language]
+    if (k.endsWith('Overview')) return m[k.slice(0, -8)] + ' / ' + m.dock_overview
+    if (k.startsWith('tag')) return k.slice(3)
+    return m[k] ?? k
   }
-  function modal(title: string, body: string) {
-    dialog.innerHTML = `<div class="cap"><h2>${tr(title)}</h2>${tool('close')}</div>${body}`
-    if (!dialog.open) dialog.showModal()
+  const button = (id: string, label = t(id), style = '') =>
+    `<button type="button" data-id="${id}" class="${style}" aria-label="${t(id)}" title="${t(id)}">${label}</button>`
+  root.innerHTML = `<header></header><section id="stick"><i></i></section><i id="aim"></i><aside></aside><div id="warning"></div>`
+  const rotate = document.createElement('section')
+  document.body.append(root.querySelector('#warning')!)
+  rotate.id = 'rotate'
+  document.body.append(rotate)
+  const reset = joystick(root.querySelector('#stick')!, game.view.axis)
+  let mode = '',
+    timer = 0,
+    photoUrl = '',
+    previous = false
+  const clear = () => {
+    game.view.cancel()
+    reset()
   }
-  const entry = (id: string) =>
-    `<div class="item ${recorded(game.state, id) ? 'done' : ''}"><i>${recorded(game.state, id) ? icon('check') : ''}</i>${tr(id)}</div>`
-  function pallets() {
-    const s = game.state
-    return `<h3>${tr('tally')} · ${s.tally.length} / 12</h3><div class="grid">${s.pallets.map((p) => button(p.id, p.id, s.tally.includes(p.id) ? 'on' : '', s.stage !== 'tally_and_inspection')).join('')}</div>`
+  const pause = () => {
+    const portrait = innerHeight > innerWidth
+    rotate.hidden = !portrait
+    game.paused = portrait || document.hidden || !!mode
+    game.view.disabled = game.paused || !!game.preview
+    if (game.paused) clear()
   }
-  function board() {
-    const s = game.state
+  window.addEventListener('resize', pause)
+  window.addEventListener('blur', clear)
+  window.addEventListener('touchcancel', (e) => {
+    if (!e.touches.length) clear()
+  })
+  document.addEventListener('visibilitychange', pause)
+  const close = () => {
+    mode = ''
+    dialog.close()
+    if (photoUrl) URL.revokeObjectURL(photoUrl)
+    photoUrl = ''
+    pause()
+  }
+  function modal(id: string, html: string, locked = false) {
+    mode = id
+    dialog.innerHTML = `<div class="cap"><strong>BEYOND THE DOCK / SHIFT 01</strong>${locked ? '' : button('close', icon('close'))}</div>${html}`
+    if (!dialog.open) dialog.show()
+    dialog.querySelector('button')?.focus({ preventScroll: true })
+    dialog.scrollTop = 0
+    pause()
+  }
+  const number = () => String(game.shift.index).padStart(3, '0')
+  function debrief() {
+    const s = game.state,
+      r = s.report,
+      h = game.shift
+    const metrics = [
+      [t('streak'), h.streak],
+      [t('processed'), h.processed],
+      [t('average'), h.average.toFixed(1)],
+      [t('critical'), h.ended ? h.criticalMisses : (r?.criticalMisses ?? 0)],
+    ]
+    modal(
+      'summary',
+      `<div class="result"><div><h2>${h.ended ? t('ended') : t('truck') + ' ' + number()}</h2>
+      ${r ? `<b>${r.score}</b> / 100<br>${t('total')}` : ''}</div>
+      <dl>${metrics.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></div>
+      ${r?.feedback[s.language].map((x) => '<p>' + x + '</p>').join('') ?? ''}
+      <footer>${h.ended ? button('start', t('start'), 'primary') : button('release', t('release'), 'primary') + button('review') + button('end')}</footer><small>Gary Chen</small>`,
+      true,
+    )
+  }
+  function settings() {
+    modal(
+      'pause',
+      `<h2>${t('pause')}</h2><p>WASD / ${t('move')} · ${t('drag')} · E / ${t('interact')}</p>
+      <label>${t('quality')} <select id="quality">${['low', 'medium', 'high'].map((q) => `<option value="${q}" ${game.state.quality === q ? 'selected' : ''}>${t(q)}</option>`).join('')}</select></label>
+      <label><input id="sound" type="checkbox" ${game.audio.enabled ? 'checked' : ''}>${t('sound')}</label>
+      <footer>${button('language')}${button('back', t('back'), 'primary')}${game.moving ? '' : button('end')}</footer>`,
+    )
+  }
+  async function board(prior = false) {
+    previous = prior
+    const s = prior ? await game.archive.read(game.shift.id + '/' + (game.shift.index - 1)) : game.state
+    if (!s) return
+    const c = s.incident,
+      m = c?.manifest
+    const signing = !prior && !game.moving && !s.report && s.stage === 'pod_and_debrief'
+    const tally = s.tally.join(' · ') || t('empty')
+    const review =
+      s.report && c
+        ? `<p>${c.anomalies.map(t).join(' · ') || t('normal')} / ${c.seal}</p>
+      ${Object.entries(c.affected)
+        .map(([k, v]) => '<p>' + t(k) + ' · ' + v.join(', ') + '</p>')
+        .join('')}
+      <p>POD / ${s.pod?.record?.exceptions.map(t).join(', ') || t('none')}${c.eirApplicable ? ' · EIR / ' + (s.pod?.eir?.exceptions.map(t).join(', ') || t('none')) : ''}</p>
+      <p>${s.report.score} / 100 · ${s.report.feedback[s.language].join(' · ')}</p>`
+        : ''
     modal(
       'board',
-      `${pallets()}<h3>${tr('targets')}</h3>${scenario(s.scenario)
-        .targets.map((t) => entry(t.id))
-        .join('')}
-  <h3>${tr('photos')} · ${s.photos.length}</h3>${s.photos.map((p) => `<p>${new Date(p.timestamp).toLocaleTimeString(s.language)} · ${p.grade} · ${p.hits.map(tr).join(' / ') || tr('miss')} +${p.delta}</p>`).join('') || tr('empty')}
-  <h3>${tr('events')}</h3>${s.events.map((e) => `<p>${e.sequence}. ${tr(e.stage)} / ${tr(e.id)}</p>`).join('') || tr('empty')}`,
+      `<h2>${prior ? t('prior') : t('board')}</h2>
+      ${m ? `<p>${t('manifest')} / ${m.reference} · ${m.number} · ${m.seal} · ${t('expected')} 12 · POD ${c?.eirApplicable ? '/ EIR' : ''}</p>` : ''}
+      <p>${t('tally')} (${s.tally.length}) / ${tally}</p>${review || '<p>' + t('evidenceGuide') + '</p>'}
+      ${!prior && !game.moving && s.stage === 'tally_and_inspection' ? button('pod', t('pod'), 'primary') : ''}
+      ${!prior && game.shift.index > 1 ? button('prior') : ''}
+      <details><summary>${t('photos')} / ${s.photos.length}</summary><div id="photos">${s.photos.map((p, i) => button('photo' + i, i + 1 + ' · ' + p.hits.map(t).join(', ') + ' / ' + p.grade)).join('')}</div><img hidden alt="${t('photos')}"></details>
+      <details><summary>${t('events')}</summary>${s.events.map((e) => t(e.id)).join(' · ')}</details>
+      ${signing ? receiptForm(s, t) : ''}`,
     )
+    const form = dialog.querySelector('form')
+    if (form)
+      form.onsubmit = (e) => {
+        e.preventDefault()
+        const d = decision(form)
+        close()
+        game.signPod(d)
+      }
   }
-  function pod() {
-    modal(
-      'pod',
-      `<p>${tr('tally')} · ${game.state.tally.length} / 12</p><form>
-  <label><input type="radio" name="pod" value="clean" checked> ${tr('clean')}</label>
-  <label><input type="radio" name="pod" value="qualified"> ${tr('qualified')}</label>
-  <fieldset disabled><label><input type="checkbox" id="wet"> ${tr('wet')}</label>
-  <textarea maxlength="500" placeholder="${tr('note')}" aria-label="${tr('note')}"></textarea></fieldset>
-  <button class="primary">${tr('sign')}${icon('arrow')}</button></form>`,
-    )
-    const form = dialog.querySelector('form')!,
-      area = form.querySelector('textarea')!,
-      wet = form.querySelector<HTMLInputElement>('#wet')!
-    form.onchange = (e) => {
-      form.querySelector('fieldset')!.disabled = form.pod.value === 'clean'
-      if (e.target === wet)
-        area.value = wet.checked
-          ? [area.value, tr('reservation')].filter(Boolean).join(' ')
-          : area.value.replace(tr('reservation'), '').trim()
-    }
-    form.onsubmit = (e) => {
-      e.preventDefault()
-      game.performAction('pod')
-      game.signPod(
-        form.pod.value === 'clean'
-          ? { type: 'clean' }
-          : { type: 'qualified', wet: wet.checked, note: area.value },
-      )
-      debrief()
-    }
+  async function showPhoto(index: number) {
+    const blob = await game.archive.image(game.shift.id + '/' + (game.shift.index - Number(previous)), index)
+    const img = dialog.querySelector('img')
+    if (!blob || !img) return
+    if (photoUrl) URL.revokeObjectURL(photoUrl)
+    img.src = photoUrl = URL.createObjectURL(blob)
+    img.hidden = false
   }
-  function debrief() {
-    const r = game.state.report!
-    modal(
-      'total',
-      `<strong>${r.score} <small>/ 100</small></strong>
-  ${Object.entries(r.breakdown)
-    .map(([k, n]) => `<p class="row">${tr('score_' + k)}<b>${n}</b></p>`)
-    .join('')}
-  ${r.feedback[game.state.language].map((v) => `<p>${v}</p>`).join('')}
-  <p>Gary Chen</p>${button('again', tr('again'), 'primary')}`,
-    )
-  }
-  function handle(e: Event) {
-    const id = (e.target as HTMLElement).closest('button')?.dataset.id
-    if (!id) return
-    if (id === 'close' || id === 'cancel') {
-      dialog.close()
+  const summary = () => game.shift.ended || (!!game.state.report && !game.moving)
+  function run(id: string) {
+    if (innerHeight > innerWidth || document.hidden) return
+    if (id === 'close' || id === 'back') {
+      close()
+      if (summary()) debrief()
       return
     }
-    if (id === 'reset') {
-      change = undefined
-      modal('reset', `<p>${tr('confirm')}</p>${button('again', tr('reset'), 'primary')}`)
-      return
-    }
-    if (id === 'again') {
-      dialog.close()
-      change ? game.loadScenario(change) : game.resetGame()
-      change = undefined
+    if (id === 'pause') {
+      settings()
       return
     }
     if (id === 'language') {
       game.setLanguage(game.state.language === 'en' ? 'zh-TW' : 'en')
+      if (mode === 'pause') settings()
       return
     }
-    if (id === 'board') {
-      board()
+    if (id === 'board' || id === 'review' || id === 'prior') {
+      void board(id === 'prior')
       return
     }
-    if (id === 'report') {
-      debrief()
+    if (id.startsWith('photo')) {
+      void showPhoto(Number(id.slice(5)))
       return
     }
-    if (id === 'camera') {
-      if (!game.finder) game.performAction('camera')
-      const p = game.triggerCapture()
-      flash(
-        p.delta
-          ? tr('saved') + ' · ' + p.hits.map(tr).join(' / ') + ' +' + p.delta
-          : tr(p.hits.length ? 'repeat' : 'miss'),
+    if (game.preview) return
+    if (id === 'end') {
+      game.end()
+      return
+    }
+    if (id === 'start') {
+      close()
+      game.start()
+      return
+    }
+    if (id === 'release') {
+      modal(
+        'safety',
+        `<h2>${t('safety')}</h2><footer>${button('back')}${button('safe', t('release'), 'primary')}</footer>`,
       )
       return
     }
-    if (id === 'exit') {
-      game.performAction('camera')
+    if (id === 'safe' && mode === 'safety') {
+      close()
+      game.release(true)
       return
     }
-    if (id.startsWith('P')) {
-      game.count(id)
-      dialog.close()
+    if (id === 'pod') {
+      game.performAction('pod')
+      void board()
       return
     }
-    if (id === 'pod' || id === 'sign') {
-      pod()
-      return
+    if (game.paused) return
+    if (id === 'camera' && !game.moving) {
+      const p = game.triggerCapture()
+      toast.textContent =
+        t(p.delta ? 'saved' : p.hits.length ? 'repeat' : 'miss') + ' · ' + p.hits.map(t).join(' / ')
+      toast.className = 'show'
+      clearTimeout(timer)
+      timer = window.setTimeout(() => (toast.className = ''), 1650)
     }
-    if (nodes(game.state).includes(id)) {
-      game.navigate(id)
-      return
-    }
-    game.performAction(id)
-    if (id === 'inspect') game.navigate('seal_closeup')
+    if (id === 'flashlight') game.performAction(id)
+    if (id === 'interact' && game.action) game.performAction(game.action)
   }
-  root.onclick = dialog.onclick = handle
-  root.onchange = (e) => {
-    const el = e.target as HTMLSelectElement
+  dialog.onchange = (e) => {
+    const el = e.target as HTMLInputElement
     if (el.id === 'quality') game.setQuality(el.value as QualityLevel)
-    else {
-      const id = el.value as ScenarioId
-      if (game.state.events.length || game.state.photos.length) {
-        el.value = game.state.scenario
-        change = id
-        modal(
-          'scenario',
-          `<p>${tr('switch')}</p>${button('again', tr('scenario') + ' ' + id, 'primary')}`,
-        )
-        dialog.onclose = () => {
-          change = undefined
-        }
-      } else game.loadScenario(id)
-    }
+    if (el.id === 'sound') game.audio.enabled = el.checked
   }
-  game.subscribe(() => {
-    const s = game.state,
-      cfg = scenario(s.scenario),
-      i = stages.indexOf(s.stage),
-      a = s.report ? 'report' : next(s) || s.pending || ''
-    if (game.preview) {
-      dialog.close()
-      toast.className = ''
-    }
-    document.documentElement.lang = s.language
-    const hint = [
-      'hint',
-      s.events.some((e) => e.id === 'cut') ? 'rods' : 'check',
-      s.scenario === 'G02' ? 'warning' : 'inside',
-      'danger',
-      'count',
-      'ready',
-    ][i]
-    const selection = (id: string, values: string[], active: string) =>
-      `<select id="${id}" aria-label="${tr(id)}">${values.map((v) => `<option value="${v}" ${active === v ? 'selected' : ''}>${tr(v)}</option>`).join('')}</select>`
-    root.innerHTML = `<header>
-   <div class="brand"><svg viewBox="0 0 36 32"><path d="M1 8 17 0l17 8-17 8zM1 12l14 7v12L1 24zM20 19l14-7v12l-14 7z"/></svg>BEYOND THE DOCK</div>
-   <div class="scenario">${selection('scenario', ['G01', 'G02'], s.scenario)}<span>${cfg.name[s.language]}</span></div>
-   <div class="badge">${tr('stage')} 0${i + 1} / 06</div><div class="settings">${button('language', s.language === 'en' ? '繁中' : 'EN')}<div>${icon('quality')}${selection('quality', ['low', 'medium', 'high'], s.quality)}</div>${tool('reset')}</div>
-  </header>
-  <section class="mission">
-  <div class="step">${tr('stage')} 0${i + 1} <span>/ 06</span><div class="progress">${stages.map((_, n) => `<b class="${n <= i ? 'lit' : ''}"></b>`).join('')}</div></div>
-  <h1>${tr(s.stage)}</h1>
-  <p>${tr(hint)}</p>
-  ${
-    i === 1 && s.events.some((e) => e.id === 'cut')
-      ? ''
-      : i < 3
-        ? cfg.targets
-            .filter((t) => t.stages.includes(s.stage))
-            .map((t) => entry(t.id))
-            .join('')
-        : i === 3
-          ? `<progress max="12" value="${s.pallets.filter((p) => p.unloaded).length}"></progress> ${s.pallets.filter((p) => p.unloaded).length}/12`
-          : i === 4
-            ? pallets()
-            : ''
+  root.onclick = dialog.onclick = (e) => {
+    const id = (e.target as HTMLElement).closest('button')?.dataset.id
+    if (id) run(id)
   }
-  </section>
-  <div class="reticle ${game.finder ? 'finder' : ''}">${game.finder ? `<b></b><b></b><b></b><b></b>${button('exit', icon('close'))}` : ''}</div>
-  <footer>
-  <div class="info">${icon('box')} ${cfg.number} <span>/</span> ${cfg.seal}</div>
-  <nav>${icon('pin')}${nodes(s)
-    .map((n) => button(n, tr(n), game.node === n ? 'active' : ''))
-    .join('')}</nav>
-  <div class="actions">${button('board', icon('board') + '<span>' + tr('board') + '</span><em>' + s.photos.length + '</em>')}
-  ${tool('flashlight', s.flashlight ? 'on' : '')}
-  ${button('camera', icon('camera'), 'shutter', !!s.pod)}
-  ${button(a, tr(a) + (s.pending ? ' ...' : icon('arrow')), 'primary', !!s.pending)}</div>
-  </footer>
-  <aside>${icon('drag')} ${tr('drag')} <kbd>W A S D</kbd></aside>`
+  window.addEventListener('keydown', (e) => {
+    if (e.repeat || e.altKey || e.ctrlKey || e.metaKey) return
+    if (innerHeight > innerWidth || document.hidden) return
+    if (mode) {
+      if (
+        (e.key === 'Escape' || (e.key === 'Tab' && mode === 'board' && !dialog.querySelector('form'))) &&
+        mode !== 'summary'
+      ) {
+        e.preventDefault()
+        run('close')
+      }
+      return
+    }
+    const id = (
+      { e: 'interact', c: 'camera', f: 'flashlight', tab: 'board', escape: 'pause' } as Record<string, string>
+    )[e.key.toLowerCase()]
+    if (id) {
+      e.preventDefault()
+      run(id)
+    }
   })
+  game.subscribe(() => {
+    const s = game.state
+    document.documentElement.lang = s.language
+    rotate.innerHTML =
+      '<div class="turn" aria-hidden="true"><i></i>' +
+      icon('rotate') +
+      '</div><strong>' +
+      t('rotate') +
+      '</strong><small>BEYOND THE DOCK / Gary Chen</small>'
+    const hint = game.moving
+      ? game.life.phase
+      : s.pending === 'unload'
+        ? 'danger'
+        : s.pending
+          ? 'waiting'
+          : (
+              {
+                inspect: 'hint',
+                cut: 'check',
+                unlock: 'rods',
+                open: 'stand',
+                unload: 'inside',
+                pod: 'count',
+                sign: 'ready',
+              } as Record<string, string>
+            )[next(s)]
+    root.querySelector('header')!.innerHTML =
+      `<div><strong>BEYOND THE DOCK</strong> / ${t('truck')} ${number()} · ${t(game.moving ? game.life.phase : s.stage)}<p>${t(hint || 'waiting')}</p></div><section class="tools"><span class="pill" title="${t('streak')}" aria-label="${t('streak')} ${game.shift.streak}">${icon('streak')}<b>${game.shift.streak}</b></span>${button('language')}</section>`
+    root.querySelector('aside')!.innerHTML =
+      button('interact', t('interact'), 'primary') +
+      '<nav>' +
+      [
+        ['flashlight', 'F'],
+        ['camera', 'C'],
+        ['board', 'Tab'],
+        ['pause', 'Esc'],
+      ]
+        .map(([id, key]) =>
+          button(
+            id,
+            icon(id) + '<kbd>' + key + '</kbd>',
+            id === 'camera' ? 'shutter' : id === 'flashlight' && s.flashlight ? 'active' : '',
+          ),
+        )
+        .join('') +
+      '</nav>'
+    if (summary()) debrief()
+    else if (mode === 'summary' || game.preview) close()
+    pause()
+  })
+  return () => {
+    const el = root.querySelector<HTMLButtonElement>('[data-id=interact]')!,
+      id = game.action
+    el.disabled = !id
+    const label = (id.startsWith('P') ? t('tally') + ' ' : '') + t(id || 'interact') + ' · E'
+    if (el.textContent !== label) {
+      el.textContent = label
+      el.setAttribute('aria-label', label)
+    }
+    const warning = document.querySelector('#warning')!
+    if (game.warning && warning.textContent !== t('storage')) warning.textContent = t('storage')
+  }
 }

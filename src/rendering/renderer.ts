@@ -18,7 +18,17 @@ function surroundings(gl: T.WebGLRenderer) {
   }
   dome.setAttribute('color', new T.BufferAttribute(tones, 3))
   room.add(new T.Mesh(dome, new T.MeshBasicMaterial({ vertexColors: true, side: T.BackSide })))
-  const block = (x: number, y: number, z: number, w: number, h: number, d: number, r: number, g: number, b: number) => {
+  const block = (
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    r: number,
+    g: number,
+    b: number,
+  ) => {
     const m = new T.Mesh(
       new T.BoxGeometry(w, h, d),
       new T.MeshBasicMaterial({ color: new T.Color().setRGB(r, g, b) }),
@@ -49,6 +59,7 @@ export function renderer(canvas: HTMLCanvasElement, camera: T.PerspectiveCamera)
     powerPreference: 'high-performance',
   })
   let lost = false
+  let warmed = false
   let env: T.WebGLRenderTarget | undefined
   function setup() {
     gl.shadowMap.enabled = true
@@ -64,6 +75,7 @@ export function renderer(canvas: HTMLCanvasElement, camera: T.PerspectiveCamera)
   function onLost(e: Event) {
     e.preventDefault()
     lost = true
+    warmed = false
     env?.dispose()
     env = undefined
   }
@@ -78,11 +90,38 @@ export function renderer(canvas: HTMLCanvasElement, camera: T.PerspectiveCamera)
   canvas.addEventListener('webglcontextlost', onLost)
   canvas.addEventListener('webglcontextrestored', onRestored)
   return {
+    memory: () => ({ ...gl.info.memory }),
     draw(scene: T.Scene) {
       if (lost) return
       // Built on first use and again after a context loss, since target contents do not survive one.
       env ??= surroundings(gl)
       scene.environment = env.texture
+      // Upload every pooled variant once, before the first presented frame. Use one
+      // scissored pixel to avoid shading a second full screen on mobile.
+      if (!warmed) {
+        const hidden: T.Object3D[] = [],
+          culled: T.Object3D[] = []
+        scene.traverse((o) => {
+          if (!o.visible) {
+            hidden.push(o)
+            o.visible = true
+          }
+          if (o.frustumCulled) {
+            culled.push(o)
+            o.frustumCulled = false
+          }
+        })
+        try {
+          gl.setScissor(0, 0, 1, 1)
+          gl.setScissorTest(true)
+          gl.render(scene, camera)
+          warmed = true
+        } finally {
+          gl.setScissorTest(false)
+          hidden.forEach((o) => (o.visible = false))
+          culled.forEach((o) => (o.frustumCulled = true))
+        }
+      }
       gl.render(scene, camera)
     },
     quality(q: QualityProfile) {

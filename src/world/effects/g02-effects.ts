@@ -201,10 +201,7 @@ export function effects(scene: T.Scene, lib: Library) {
     [0.05, 0.21, 0.2],
     [0.024, 0.1, 0.24],
   ].map(([top, bottom, power]) => {
-    const beam = quiet(
-      new T.Mesh(new T.CylinderGeometry(top, bottom, length, 40, 1, true), shaft(0xffedc2, power)),
-      5,
-    )
+    const beam = quiet(new T.Mesh(new T.CylinderGeometry(top, bottom, length, 40, 1, true), shaft(0xffedc2, power)), 5)
     beam.position.copy(centre)
     beam.quaternion.copy(lean)
     return beam
@@ -249,7 +246,7 @@ export function effects(scene: T.Scene, lib: Library) {
     return m
   }
   const water = patch(-0.49, 0.49)
-  patch(0.49, 1.29)
+  const edge = patch(0.49, 1.29)
   const halo = quiet(new T.Mesh(new T.PlaneGeometry(1.78, 1), lib.halo), 1)
   halo.rotation.x = -Math.PI / 2
   halo.position.set(0.4, 0.004, 0)
@@ -282,7 +279,13 @@ export function effects(scene: T.Scene, lib: Library) {
     return { m, ring }
   })
   return {
+    root: g,
     water,
+    edge,
+    configure(roof: boolean, wet: boolean) {
+      for (const o of [...beams, dust.points, key, bounce, glare]) o.visible = roof
+      for (const o of [water, edge, halo]) o.visible = wet
+    },
     update(a: DockMotion, ratio: number, loaded: (index: number) => boolean) {
       u.uTime.value = a.time
       u.uRipple.value = a.ripple
@@ -293,7 +296,7 @@ export function effects(scene: T.Scene, lib: Library) {
       // Drops stretch as they accelerate, then collapse into the expanding ring.
       const stretch = 1 + Math.min(2.6, a.dripSpeed * 0.42)
       drops.forEach(({ m, ring }, i) => {
-        m.visible = ring.visible = i === 0 || i < ratio * 4
+        m.visible = ring.visible = water.visible && (i === 0 || i < ratio * 4)
         const x = (i % 2 ? 1 : -1) * 0.06 * i,
           z = i ? 0.05 * Math.sin(i * 2.4) : 0
         m.position.set(x * 0.4, a.dripY, z * 0.4)
