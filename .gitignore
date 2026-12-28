@@ -1,0 +1,7 @@
+node_modules/
+dist/
+stage1-verify/
+test-results/
+playwright-report/
+.DS_Store
+*.log
