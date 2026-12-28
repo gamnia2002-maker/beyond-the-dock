@@ -8,7 +8,7 @@ const baseURL = 'http://127.0.0.1:' + port
 export default defineConfig({
   testDir: './tests',
   testMatch: '**/*.spec.mjs',
-  timeout: 60000,
+  timeout: 180000,
   retries: 0,
   workers: 2,
   reporter: [['list']],

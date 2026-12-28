@@ -40,7 +40,19 @@ Stage 1 supplies playable implementations in src/world and src/rendering. Stage 
 
 * WorldAdapter synchronizes poses from state and exposes the scene, camera, stable entity roots, world bounds, ray blockers, collision proxies, quality and flashlight controls, fixed views and disposal. Keep one world unit equal to one metre. Put visible target meshes under their entity root. Exclude translucent effects from blockers.
 * MotionController receives cut, unlock, open or unload. Each fixed step may emit a completion, including the zero-based pallet index after retraction. Motion code never signs, tallies, awards points or edits game state.
-* The baseline uses kinematic phases, gravity, bounded hinge easing and pooled drops. The forklift aligns, inserts, lifts, transports, sets down and retracts. The renderer handles context recovery and viewport changes.
+* Motion uses kinematic phases, gravity, a damped door hinge and pooled drops. The forklift aligns, inserts, lifts, transports, sets down and retracts. The renderer handles context recovery and viewport changes.
+
+## Stage 2 presentation layer
+
+**Materials.** src/world/materials/procedural-materials.ts paints colour, height and an occlusion, roughness and metalness sheet for each surface, then derives normals. One singleton library serves every world. Call acquire once per world and release once on disposal. The library is freed when no world borrows it again in the same tick. All stencils, seal text, pallet tags and lane numbers share one decal sheet. Parts painted with coat or machine take their pigment from vertex colour.
+
+**Geometry.** src/world/models/geometry.ts provides chamfered slabs, corrugated sheets, ribbed tyres and the Kit, which merges parts by material or repeats an assembly with InstancedMesh. Corrugation phase follows absolute distance, so stencils and the four G02 roof panels line up with their neighbours. The roof opening is a real gap through both skins. The jagged rim and the invisible hole marker stay outside the blockers.
+
+**Lighting.** The renderer builds a procedural PMREM environment on first draw and again after context loss. The enclose shader hook reduces sky and environment light with depth inside the container. Direct lights are unaffected. The central canopy bays cast no panel shadow, so sunlight reaches the open doors.
+
+**G02 effects.** The shaft, dust, drops, glare and film never intercept evidence rays. A spotlight and a bounce light follow the shaft. The puddle traces its reflection analytically against the walls, ceiling, opening and carton faces, with no second scene pass. Its first plane is the water evidence target and must stay centred below the opening.
+
+**Motion.** The doors use a critically damped hinge that ends at exactly 135 degrees within 1.7 seconds. The seal bounces once and lies flat. Lift, back tilt, oil cushion and sway move the forks and load together. Tyres turn by distance travelled. The flashlight follows the view through a damped wrist spring on simulation time and snaps on viewpoint cuts and fixed views. Forklift phase durations are unchanged.
 
 ## Gary's Three Permanent 3D Rules
 
