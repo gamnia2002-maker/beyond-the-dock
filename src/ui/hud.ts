@@ -20,6 +20,7 @@ const paths: Record<string, string> = {
 const icon = (id: string) => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[id]}"/></svg>`
 paths.pause = 'M7 4h3v16H7z M14 4h3v16h-3z'
 paths.rotate = 'M8 5h13v9H8z M4 6a10 10 0 0 0 12 14 M12 17l4 3-3 3'
+paths.streak = 'M12 3l2.6 5.6 6 .7-4.4 4.1 1.2 6L12 16.4 6.6 19.4l1.2-6L3.4 9.3l6-.7z'
 export function hud(game: ShiftGame) {
   const root = document.querySelector('main')!,
     dialog = document.querySelector('dialog')!,
@@ -247,7 +248,11 @@ export function hud(game: ShiftGame) {
     const s = game.state
     document.documentElement.lang = s.language
     rotate.innerHTML =
-      icon('rotate') + '<strong>' + t('rotate') + '</strong><small>BEYOND THE DOCK / Gary Chen</small>'
+      '<div class="turn" aria-hidden="true"><i></i>' +
+      icon('rotate') +
+      '</div><strong>' +
+      t('rotate') +
+      '</strong><small>BEYOND THE DOCK / Gary Chen</small>'
     const hint = game.moving
       ? game.life.phase
       : s.pending === 'unload'
@@ -266,7 +271,7 @@ export function hud(game: ShiftGame) {
               } as Record<string, string>
             )[next(s)]
     root.querySelector('header')!.innerHTML =
-      `<div><strong>BEYOND THE DOCK</strong> / ${t('truck')} ${number()} · ${t(game.moving ? game.life.phase : s.stage)}<p>${t(hint || 'waiting')}</p></div>${button('language')}`
+      `<div><strong>BEYOND THE DOCK</strong> / ${t('truck')} ${number()} · ${t(game.moving ? game.life.phase : s.stage)}<p>${t(hint || 'waiting')}</p></div><section class="tools"><span class="pill" title="${t('streak')}" aria-label="${t('streak')} ${game.shift.streak}">${icon('streak')}<b>${game.shift.streak}</b></span>${button('language')}</section>`
     root.querySelector('aside')!.innerHTML =
       button('interact', t('interact'), 'primary') +
       '<nav>' +
@@ -280,7 +285,7 @@ export function hud(game: ShiftGame) {
           button(
             id,
             icon(id) + '<kbd>' + key + '</kbd>',
-            id === 'flashlight' && s.flashlight ? 'active' : '',
+            id === 'camera' ? 'shutter' : id === 'flashlight' && s.flashlight ? 'active' : '',
           ),
         )
         .join('') +

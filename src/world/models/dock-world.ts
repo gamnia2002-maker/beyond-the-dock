@@ -491,7 +491,8 @@ function shell(scene: T.Scene, lib: Library, cfg: ScenarioConfig) {
   // Skeletal trailer below the box.
   for (const s of [-1, 1]) {
     k.box(coat, s * 0.46, -0.3, mid, 0.13, 0.3, length - 0.3, ink)
-    for (const z of [-1.5, -2.62, -3.74, -10.6]) {
+    // The drive axles belong to the tractor, so they steer with it around the fifth wheel.
+    for (const z of [-1.5, -2.62, -3.74]) {
       const wheel = group(g, s * 1.02, -0.78, z),
         hub = new Kit()
       wheels.push(wheel)
@@ -507,8 +508,9 @@ function shell(scene: T.Scene, lib: Library, cfg: ScenarioConfig) {
       hub.into(wheel)
     }
   }
-  for (const z of [-1.5, -2.62, -3.74, -10.6]) k.add(iron, tube(0.07, 2), 0, -0.78, z, { at: [0, 0, quarter] })
-  for (const z of [-0.4, -4.6, -8, -11.6]) k.box(coat, 0, -0.29, z, 2.2, 0.16, 0.14, ink)
+  for (const z of [-1.5, -2.62, -3.74]) k.add(iron, tube(0.07, 2), 0, -0.78, z, { at: [0, 0, quarter] })
+  // The front member stays between the rails to clear the articulating drive tyres.
+  for (const z of [-0.4, -4.6, -8, -11.6]) k.box(coat, 0, -0.29, z, z < -11 ? 1 : 2.2, 0.16, 0.14, ink)
   k.into(g)
   return { g, roofPatch, sidePatch, roofRim, wheels }
 }

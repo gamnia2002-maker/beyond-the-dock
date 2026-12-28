@@ -136,12 +136,9 @@ export class DockWorld implements WorldAdapter {
       m = this.model
     this.poseSeal()
     const c = s.incident
-    if (c?.anomalies.includes('seal_damaged') && a.sealY > 1) {
-      m.seal.userData.pin.rotation.z += 0.67
-      m.seal.userData.pin.position.x += 0.026
-      m.seal.userData.body.rotation.z = -0.24
-    } else m.seal.userData.body.rotation.z = 0
-    this.pool.damage.beam.material.uniforms.uTime.value = a.time
+    // The bend is modelled in the damaged bolt. Its loosened barrel only hangs off line.
+    m.seal.userData.body.rotation.z = c?.anomalies.includes('seal_damaged') && a.sealY > 1 ? -0.16 : 0
+    this.pool.damage.update(a.time, this.ratio, this.moving)
     m.seal.visible = !this.moving || a.sealY > 1
     m.rods.forEach((r) => (r.rotation.y = r.userData.swing * (this.moving ? 0 : a.rod) * 1.5))
     // The overlapping right leaf leads; the left follows once its gasket clears.
