@@ -14,7 +14,7 @@ The archive still uses dock-shifts. Each new JPEG uses shift ID / truck index / 
 
 ## Stage B presentation
 
-**Status.** Verified locally after Stage B. npm run build passed. Vitest passed 51/51 (existing 34, Stage A 13, Stage B polish 4). Playwright passed 21/21 (existing 14, Stage A v0.3 suite 4, Stage B polish 3). The existing 48 remain green. The 19 acceptance PNGs in v03-verify/shots were retaken after the polish, including a fresh 1600x1000 score-card.png. The portrait dismiss check now waits until the rotate overlay is visible before measuring the control. Physical iPhone frame rate, safe areas and the sound mix still need a device check. Nothing was pushed, merged or deployed.
+**Status.** Verified locally after Stage B. npm run build passed. Vitest passed 51/51 (existing 34, Stage A 13, Stage B polish 4). Playwright passed 21/21 (existing 14, Stage A v0.3 suite 4, Stage B polish 3). The existing 48 remain green. The 19 acceptance PNGs in v03-verify/shots were retaken after the polish, including a fresh 1600x1000 score-card.png. The portrait dismiss check now waits until the rotate overlay is visible before measuring the control. Physical iPhone frame rate, safe areas and the sound mix still need a device check. Released 2026-12-29 via PR #3 (merge e0a392f), live at https://gamnia2002-maker.github.io/beyond-the-dock/. Usage: Codex 218,408 non-cached tokens (over the 150k stop-loss, reported to Gary, who then approved Claude Code polish only), Claude Code +7% of the 5-hour quota.
 
 * **Loading.** The photo is shifted 21 percent to the right in CSS so its stencilled weights clear the title. The left edge stays in solid #101923, which hides the seam. A full width scale carries the progress. Its ticks come from the real stage weights in loadingTracker, so a tick turns orange only when that work is finished. Fill and marker move by transform for 200 ms because startup work can hold the main thread. The chosen language leads and the other follows in a smaller line. Recovery opens above the scale and does not move it.
 * **Tutorial.** The card has a step count, a short title, the instruction and six segments. Only the skip control takes input. The spotlight is a pseudo element ring on the one relevant control. It breathes three times and then holds.
@@ -67,7 +67,7 @@ Use window.__dockDebug.setFixedView with S01 overview, S02 hardware, S03 interio
 
 Vitest covers 10,000 seeds, physical evidence, motion, storage, reload and pooled object identity. The browser suite targets 844 × 390 and 1440 × 900. ## Round 4 acceptance
 
-* Status: v0.2 Round 3 and Round 4 are complete on the local branch feat/v0.2-continuous-shift. The branch is not pushed, merged or deployed; review stays with the coordinator.
+* Status: v0.2 released 2026-12-28 via PR #2 (main 63d7648).
 * Vitest: 34/34 passed across 5 files. npm run build: 0 errors. Bundles: index HTML 0.67 kB, index CSS 8.98 kB, index JS 153.69 kB, scene JS 520.29 kB.
 * Playwright: 14/14 passed, 0 failed, in one uninterrupted pass of 15.5 minutes with 1 worker, covering desktop 1440 × 900 and iPhone landscape 844 × 390.
 * Screenshots: 20 unedited acceptance captures, S01 to S10 on desktop 1440 × 900 at 1x and iPhone landscape 844 × 390 at 2x (1688 × 780 pixels), kept outside git in v02-verify/shots.
