@@ -3,6 +3,7 @@ import { initial } from './state-machine'
 import type { GameState } from '../contracts/types'
 
 export interface Incident {
+  tutorial?: boolean
   seed: number
   generatorVersion: number
   color: number
@@ -72,7 +73,7 @@ export function arrival(c: Incident): GameState {
   s.pallets = s.pallets.slice(0, c.count)
   for (const p of s.pallets) {
     p.origin[0] = Math.sign(p.origin[0]) * 0.715
-    p.wet = !!c.affected.water_ingress?.includes(p.id)
+    p.wet = !!(c.affected.water_ingress ?? c.affected.water_wet)?.includes(p.id)
   }
   return s
 }

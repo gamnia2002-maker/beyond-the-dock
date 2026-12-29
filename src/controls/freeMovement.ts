@@ -117,6 +117,7 @@ export function joystick(el: HTMLElement, axis: { x: number; y: number }) {
   let owner: number | undefined
   const knob = el.firstElementChild as HTMLElement
   const reset = () => {
+    if (owner !== undefined && el.hasPointerCapture?.(owner)) el.releasePointerCapture(owner)
     owner = undefined
     axis.x = axis.y = 0
     knob.style.transform = ''

@@ -1,3 +1,4 @@
+import { upgradePhotos } from '../core/event-log'
 import type { GameState } from '../contracts/types'
 export function lowQuota({ quota, usage }: StorageEstimate) {
   return (
@@ -62,10 +63,22 @@ export class Archive {
   async read(key: string) {
     return (await this.get(key)) as GameState | undefined
   }
-  photo(key: string, index: number, data: Blob) {
+  async album(shiftId: string, count: number) {
+    const groups = await Promise.all(
+      Array.from({ length: count }, async (_, i) => {
+        const truckIndex = i + 1,
+          key = shiftId + '/' + truckIndex
+        const s = await this.read(key)
+        if (s) upgradePhotos(s, shiftId, truckIndex)
+        return { truckIndex, photos: s?.photos ?? [] }
+      }),
+    )
+    return groups.filter((g) => g.photos.length)
+  }
+  photo(key: string, index: number | string, data: Blob) {
     return this.put(key + '/photo/' + index, data)
   }
-  async image(key: string, index: number) {
+  async image(key: string, index: number | string) {
     return (await this.get(key + '/photo/' + index)) as Blob | undefined
   }
 }

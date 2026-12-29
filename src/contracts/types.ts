@@ -35,14 +35,25 @@ export interface EvidenceTarget {
   weight: number
   category: 'exterior' | 'interior'
 }
-export interface CapturedPhoto {
+interface RecordMetadata {
+  shiftId?: string
+  truckIndex?: number
+  seed?: number
+  capturedAt?: string
+  targetId?: string
+  result?: string
+}
+export interface CapturedPhoto extends RecordMetadata {
+  photoId?: string
+  legacyIndex?: number
   timestamp: number
   stage: WorkflowStage
   hits: string[]
   delta: number
   grade: 'A' | 'B' | 'C'
 }
-export interface IrreversibleEvent {
+export interface IrreversibleEvent extends RecordMetadata {
+  eventId?: string
   id: string
   stage: WorkflowStage
   sequence: number
@@ -76,6 +87,9 @@ export interface ScenarioConfig {
 }
 export type Motion = 'cut' | 'unlock' | 'open' | 'unload'
 export interface GameState {
+  tutorial?: boolean
+  shiftId?: string
+  truckIndex?: number
   incident?: Incident
   scenario: ScenarioId
   stage: WorkflowStage

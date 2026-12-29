@@ -5,7 +5,7 @@ export const equipment = ['roof_perforation', 'side_perforation', 'gasket_aging'
 export const seals = ['seal_damaged', 'seal_mismatch'] as const
 export const cargo = ['pallet_shifted', 'water_ingress', 'carton_crushed'] as const
 export const anomalies = [...equipment, ...seals, ...cargo, 'shortage'] as const
-export type Anomaly = (typeof anomalies)[number]
+export type Anomaly = (typeof anomalies)[number] | 'water_wet'
 export interface Receipt {
   exceptions: Anomaly[]
   affected?: Partial<Record<Anomaly, string[]>>
@@ -16,7 +16,7 @@ export interface Receipt {
 export function receiptRules(c: Incident) {
   const relevant = (keys: readonly Anomaly[]) => keys.filter((k) => c.anomalies.includes(k))
   return {
-    pod: relevant([...seals, ...cargo, 'shortage']),
+    pod: relevant([...seals, ...cargo, 'water_wet', 'shortage']),
     eir: c.eirApplicable ? relevant([...equipment, ...seals]) : undefined,
   }
 }
@@ -72,6 +72,7 @@ export function targets(c: Incident): EvidenceTarget[] {
     ['roof_perforation', 'hole'],
     ['side_perforation', 'side'],
     ['water_ingress', 'water'],
+    ['water_wet', 'water'],
   ] as const) {
     if (c.anomalies.includes(k)) {
       add(id, 2, 0.1, 2.05)

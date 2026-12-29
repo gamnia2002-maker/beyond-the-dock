@@ -7,3 +7,5 @@ playwright-report/
 *.log
 stage2-verify/
 v02-verify/
+
+v03-verify/

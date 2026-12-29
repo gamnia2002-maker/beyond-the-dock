@@ -1,7 +1,7 @@
 import { Frustum, Matrix4, Raycaster, Vector3, type Object3D } from 'three'
 import type { WorldAdapter } from '../contracts/world-adapter'
 import type { GameState, EvidenceTarget, CapturedPhoto } from '../contracts/types'
-import { has } from '../core/event-log'
+import { has, photoRecord } from '../core/event-log'
 export const recorded = (s: GameState, id: string) => s.photos.some((p) => p.hits.includes(id))
 export function capture(
   s: GameState,
@@ -40,11 +40,17 @@ export function capture(
       continue
     const ray = new Raycaster(eye, dir.normalize(), 0.01, distance)
     const own = (o: Object3D | null): boolean => !!o && (o === obj || own(o.parent))
-    const visible = (o: Object3D | null):boolean => !o || (o.visible && visible(o.parent))
+    const visible = (o: Object3D | null): boolean => !o || (o.visible && visible(o.parent))
     const first = ray.intersectObjects(w.occluders(), true).find((h) => visible(h.object))
     if (first && !own(first.object)) continue
     hits.push(t.id)
     if (!recorded(s, t.id)) delta += t.weight
   }
-  return { timestamp, stage: s.stage, hits, delta, grade: delta ? 'A' : hits.length ? 'B' : 'C' }
+  return photoRecord(s, {
+    timestamp,
+    stage: s.stage,
+    hits,
+    delta,
+    grade: delta ? 'A' : hits.length ? 'B' : 'C',
+  })
 }

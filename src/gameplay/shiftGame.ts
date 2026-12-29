@@ -1,4 +1,7 @@
-import { TruckAudio } from '../world/truckAudio'
+import { SiteAudio } from '../audio/siteAudio'
+import { Tutorial, tutorialTruck } from '../core/tutorial'
+import { recorded } from '../evidence/evidence-scorer'
+import { upgradePhotos } from '../core/event-log'
 import { GameController } from './game-controller'
 import { DockWorld } from '../world/world-adapter-impl'
 import { ShiftManager } from '../core/shiftManager'
@@ -9,15 +12,16 @@ import { context, proxies } from '../controls/freeMovement'
 import { views } from '../controls/navigation'
 import { FirstPerson } from '../controls/first-person-controller'
 import { act, complete } from '../core/state-machine'
-import type { GameState, CameraPresetId } from '../contracts/types'
+import type { GameState, CameraPresetId, PodDecision } from '../contracts/types'
 import type { PerspectiveCamera } from 'three'
 import type { Anomaly } from '../core/incidentRules'
 
-type Snapshot = { state: GameState; shift: ShiftManager; life: TruckLifecycle }
+type Snapshot = { state: GameState; shift: ShiftManager; life: TruckLifecycle; suspended?: Snapshot }
 const key = 'btdk.shift.2'
-function resume(): Snapshot | undefined {
+export function savedShift(): Snapshot | undefined {
   try {
-    return JSON.parse(localStorage.getItem(key) ?? 'null') ?? undefined
+    const saved = JSON.parse(localStorage.getItem(key) ?? 'null') as Snapshot | null
+    if (saved?.shift && saved.life && saved.state?.incident && Array.isArray(saved.state.photos)) return saved
   } catch {
     return
   }
@@ -29,7 +33,10 @@ export class ShiftGame extends GameController {
   shift = new ShiftManager()
   life = new TruckLifecycle()
   paused = false
-  audio = new TruckAudio()
+  audio = new SiteAudio()
+  tutorial: Tutorial
+  private suspended?: Snapshot
+  private pendingPhotos = new Set<Promise<void>>()
   warning = false
   archive = new Archive(() => (this.warning = true))
   private debugRun = false
@@ -37,15 +44,24 @@ export class ShiftGame extends GameController {
     camera: PerspectiveCamera,
     private canvas: HTMLCanvasElement,
     render: (w: DockWorld) => void,
+    saved = savedShift(),
   ) {
-    const saved = resume()
+    const tutorial = new Tutorial(saved?.state)
     super(
       (s) => new DockWorld(camera, s),
       new FirstPerson(camera, canvas),
       (w) => render(w as DockWorld),
-      saved?.state ?? arrival(generateIncident(seed())),
+      saved?.state ?? (tutorial.state.active ? tutorialTruck() : arrival(generateIncident(seed()))),
     )
+    this.tutorial = tutorial
+    this.suspended = saved?.suspended
     Object.assign(this.shift, saved?.shift)
+    if (saved && saved.shift.officialProcessed === undefined) {
+      this.shift.officialProcessed = this.shift.processed
+      this.shift.officialTotal = this.shift.total
+      this.shift.bestStreak = this.shift.streak
+    }
+    if (saved) upgradePhotos(this.state, this.shift.id, this.shift.index)
     Object.assign(this.life, saved?.life)
     if (this.moving) {
       this.view.move(views.safe, true)
@@ -71,31 +87,76 @@ export class ShiftGame extends GameController {
   }
   protected override notify() {
     const s = this.state
-    if (!this.preview && s.report) this.shift.settle(this.shift.index, s.report.score, s.report.criticalMisses ?? 0)
+    const h = this.shift
+    s.shiftId = h.id
+    s.truckIndex = h.index
+    if (!this.preview && !this.debugRun) this.tutorial.sync(s)
+    if (
+      !this.preview &&
+      s.report &&
+      h.settle(h.index, s.report.score, s.report.criticalMisses ?? 0, s.tutorial)
+    ) {
+      h.validEvidence += s.photos.filter((p) => p.delta > 0).length
+      h.misses.seal += Number(!recorded(s, 'seal'))
+      h.misses.stowage += Number(!recorded(s, 'stowage'))
+      h.misses.tally += Number(s.tally.length < s.pallets.length)
+      h.misses.receipts += Number((s.report.breakdown.pod ?? 0) + (s.report.breakdown.eir ?? 0) < 20)
+    }
     if (!this.preview && !this.debugRun && s.incident) {
       try {
-        localStorage.setItem(key, JSON.stringify({ state: s, shift: this.shift, life: this.life }))
+        localStorage.setItem(
+          key,
+          JSON.stringify({ state: s, shift: this.shift, life: this.life, suspended: this.suspended }),
+        )
       } catch {
         this.warning = true
       }
-      void this.archive.save(this.shift.key, s)
     }
+    if (!this.preview && s.incident) void this.archive.save(h.key, s)
     super.notify()
+  }
+  override performAction(id: string) {
+    const ok = super.performAction(id)
+    if (ok && (id === 'cut' || id === 'unlock' || id === 'open')) {
+      const { x, z } = this.world.camera.position
+      this.audio.play(id, 1 / (1 + Math.hypot(x, z) / 4))
+    }
+    return ok
+  }
+  override signPod(d: PodDecision) {
+    const result = super.signPod(d)
+    if (result) this.audio.confirm()
+    return result
+  }
+  async album() {
+    const { id, index } = this.shift
+    await Promise.all(this.pendingPhotos)
+    return this.archive.album(id, index)
   }
   override triggerCapture() {
     this.frame(0)
     const p = super.triggerCapture()
-    if (!this.preview && !this.debugRun && this.state.incident && !this.state.pod) {
+    if (!this.preview && this.state.incident && !this.state.pod) {
       const id = this.shift.key,
-        index = this.state.photos.length - 1
-      this.canvas.toBlob(
-        (blob) => {
-          if (blob) void this.archive.photo(id, index, blob)
-          else this.warning = true
-        },
-        'image/jpeg',
-        0.84,
-      )
+        index = p.photoId!
+      this.audio.play('camera')
+      const pending = new Promise<void>((resolve) =>
+        this.canvas.toBlob(
+          (blob) => {
+            if (blob) resolve(this.archive.photo(id, index, blob))
+            else {
+              this.warning = true
+              resolve()
+            }
+          },
+          'image/jpeg',
+          0.84,
+        ),
+      ).catch(() => {
+        this.warning = true
+      })
+      this.pendingPhotos.add(pending)
+      void pending.finally(() => this.pendingPhotos.delete(pending))
       void this.archive.checkQuota()
     }
     return p
@@ -106,9 +167,41 @@ export class ShiftGame extends GameController {
     this.shift = new ShiftManager()
     super.loadScenario(id)
   }
+  restartTutorial() {
+    if (!this.debugRun && !this.preview && !this.state.tutorial && !this.shift.ended)
+      this.suspended = { state: this.state, shift: this.shift, life: this.life }
+    this.tutorial.restart()
+    this.preview = undefined
+    this.debugRun = false
+    this.life = new TruckLifecycle()
+    this.shift = new ShiftManager()
+    this.replace(tutorialTruck())
+  }
+  skipTutorial() {
+    this.tutorial.skip()
+    if (this.state.tutorial) this.resumeShift()
+  }
+  private resumeShift() {
+    const saved = this.suspended
+    if (!saved) return false
+    this.suspended = undefined
+    this.shift = Object.assign(new ShiftManager(), saved.shift)
+    this.life = Object.assign(new TruckLifecycle(), saved.life)
+    this.replace(saved.state)
+    if (this.moving) {
+      this.view.move(views.safe, true)
+      this.world.travel(this.life.phase, this.life.elapsed)
+    }
+    return true
+  }
   end() {
     if (this.moving || this.preview) return
+    if (this.state.tutorial) {
+      if (this.tutorial.state.active) this.tutorial.skip()
+      if (this.resumeShift()) return
+    }
     this.shift.ended = true
+    this.audio.pause(true)
     this.notify()
   }
   start() {
@@ -131,6 +224,7 @@ export class ShiftGame extends GameController {
       !this.life.release(!!this.state.report && this.state.pallets.every((p) => p.unloaded), safe)
     )
       return false
+    if (this.state.tutorial && this.resumeShift()) return true
     const p = this.world.camera.position
     if (p.z < 2) this.view.move(views.safe, true)
     this.notify()
@@ -172,7 +266,8 @@ export class ShiftGame extends GameController {
     if (this.preview) this.life = new TruckLifecycle()
     this.preview = undefined
     this.debugRun = true
-    if (this.shift.processed !== this.shift.index) this.shift.settle(this.shift.index, 0, 1)
+    if (this.shift.processed !== this.shift.index)
+      this.shift.settle(this.shift.index, 0, 1, this.state.tutorial)
     this.life.release(true, true)
     this.view.move(views.safe, true)
     if (instant) this.tick(16)
@@ -264,7 +359,15 @@ export class ShiftGame extends GameController {
           'zh-TW': ['已完成封條及原始裝載取證。', '貨物盤點及簽收正確。'],
         },
       }
-      Object.assign(this.shift, { index: 4, processed: 4, total: 374, streak: 4 })
+      Object.assign(this.shift, {
+        index: 4,
+        processed: 4,
+        total: 374,
+        officialProcessed: 4,
+        officialTotal: 374,
+        bestStreak: 4,
+        streak: 4,
+      })
     }
     this.replace(s)
     this.view.cancel()

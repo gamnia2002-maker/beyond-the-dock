@@ -20,6 +20,7 @@ export class FirstPerson {
       y = 0,
       drag = false
     this.release = () => {
+      if (pointer !== -1 && el.hasPointerCapture?.(pointer)) el.releasePointerCapture(pointer)
       pointer = -1
     }
     el.onpointerdown = (e) => {
@@ -63,7 +64,7 @@ export class FirstPerson {
     const c = this.camera
     this.target = new T.Vector3(...pos)
     this.aim.setFromRotationMatrix(new T.Matrix4().lookAt(this.target, new T.Vector3(...to), c.up))
-    if (instant) {
+    if (instant || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
       c.position.copy(this.target)
       c.quaternion.copy(this.aim)
       this.target = undefined
