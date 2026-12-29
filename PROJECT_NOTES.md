@@ -12,6 +12,22 @@ The archive still uses dock-shifts. Each new JPEG uses shift ID / truck index / 
 * Build with npm run build, run npm test and run npx playwright test. The v0.3 browser suite writes the 19 acceptance files under v03-verify/shots. Preview progress is isolated from real startup. Use window.__dockDebug.setLoadingPreview({progress:35,elapsedMs:0,language:'zh-TW'}) and dismissLoading() for inspection.
 * Browser emulation covers layout and lifecycle. Measure sustained frame rate, safe areas, transitions and the sound mix on a physical iPhone before release.
 
+## Stage B presentation
+
+**Status.** Verified locally after Stage B. npm run build passed. Vitest passed 51/51 (existing 34, Stage A 13, Stage B polish 4). Playwright passed 21/21 (existing 14, Stage A v0.3 suite 4, Stage B polish 3). The existing 48 remain green. The 19 acceptance PNGs in v03-verify/shots were retaken after the polish, including a fresh 1600x1000 score-card.png. The portrait dismiss check now waits until the rotate overlay is visible before measuring the control. Physical iPhone frame rate, safe areas and the sound mix still need a device check. Nothing was pushed, merged or deployed.
+
+* **Loading.** The photo is shifted 21 percent to the right in CSS so its stencilled weights clear the title. The left edge stays in solid #101923, which hides the seam. A full width scale carries the progress. Its ticks come from the real stage weights in loadingTracker, so a tick turns orange only when that work is finished. Fill and marker move by transform for 200 ms because startup work can hold the main thread. The chosen language leads and the other follows in a smaller line. Recovery opens above the scale and does not move it.
+* **Tutorial.** The card has a step count, a short title, the instruction and six segments. Only the skip control takes input. The spotlight is a pseudo element ring on the one relevant control. It breathes three times and then holds.
+* **Portrait.** The dismiss icon is 14 px with a line of about 1.1 px in muted grey. Its tap area stays 44 px. The old rule #rotate svg also styled this icon, which made it large and orange. The rule now applies only to the phone illustration.
+* **Score card.** The canvas uses only fillRect and fillText, which matches the unit test context. The position of / 100 comes from Arial digit widths, so a different font needs new values. Orange marks the series line, the score and any category with a recorded miss.
+* **Audio.** Cues are mostly filtered noise with small pitch movement. Distance uses an inverse model with a reference radius for the cab, tail alarm, forklift and drips. The diesel passes through a filter that closes with distance. The volume slider is tapered, while the stored value is unchanged. The bank still has eight oscillators and one noise loop. Levels were set by calculation and need a listening pass on a phone speaker and headphones.
+
+Pitfalls: #loading b must stay unique because the browser suite selects it. The wait control must stay the first button in the recovery block. ID selectors on #loading and #rotate outrank class rules. Loading previews disable motion, so check transitions during a real start.
+
+New checks are in tests/v03-polish.test.ts and tests/v03-polish.e2e.spec.mjs. They cover layout overlap in both languages, the dismiss control, distance attenuation and score card bounds.
+
+The v0.4 investigation letter was not built. Only the stable shift, truck, event and photo IDs are in place for it.
+
 # BEYOND THE DOCK v0.2 / Continuous Shift Edition
 
 Gary Chen

@@ -343,7 +343,7 @@ export function hud(game: ShiftGame) {
       '</strong><span>' +
       t('rotate') +
       '</span><small>BEYOND THE DOCK / Gary Chen</small>' +
-      (home ? '<p>' + t('home') + ' ' + button('close', icon('close')) + '</p>' : '')
+      (home ? '<p><span>' + t('home') + '</span>' + button('close', icon('close'), 'dismiss') + '</p>' : '')
     const hint = game.moving
       ? game.life.phase
       : s.pending === 'unload'
@@ -406,7 +406,11 @@ export function hud(game: ShiftGame) {
       guide.hidden = !visible
       root.querySelector('.spot')?.classList.remove('spot')
       if (visible) {
-        guide.innerHTML = `<b>0${step + 1} / 06</b><span>${t(node)}</span>${button('skip')}`
+        const track = Array.from(
+          { length: 6 },
+          (_, i) => `<i class="${i < step ? 'done' : i === step ? 'now' : ''}"></i>`,
+        )
+        guide.innerHTML = `<b>0${step + 1} / 06</b><strong>${t(node + '_title')}</strong>${button('skip')}<p>${t(node)}</p><div aria-hidden="true">${track.join('')}</div>`
         const selector = [
           '#stick',
           '[data-id=interact]',

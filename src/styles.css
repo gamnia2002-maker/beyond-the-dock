@@ -487,7 +487,37 @@ dd {
   border-radius: 2px;
   background: #e9eef1a6;
 }
-#rotate svg {
+/* The home screen note is optional, so its dismiss control stays quieter than the instruction. */
+#rotate p {
+  display: inline-flex;
+  align-items: center;
+  margin: 14px 0 0;
+  padding-left: 18px;
+  border: 1px solid #f1f4f626;
+  border-radius: 8px;
+  color: #d2dee6;
+}
+#rotate .dismiss {
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: #bcc7ce;
+}
+#rotate .dismiss svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.9;
+}
+@media (hover: hover) {
+  #rotate .dismiss:hover,
+  #tutorial button:hover {
+    color: #f1f4f6;
+  }
+}
+#rotate .turn svg {
   position: absolute;
   width: 34px;
   height: 34px;
@@ -620,32 +650,90 @@ dialog {
 .tools button:has(svg) {
   padding: 8px 10px;
 }
+/* The card takes no input except on the skip control, so looking and walking continue underneath. */
 #tutorial {
   position: absolute;
-  top: calc(var(--top) + 90px);
+  top: calc(var(--top) + 84px);
   left: var(--left);
   display: grid;
-  grid-template-columns: 1fr auto;
-  max-width: min(36vw, 390px);
-  gap: 5px 12px;
-  padding: 12px 15px;
-  line-height: 1.5;
-  background: #101923f2;
-  border: 1px solid #ed924889;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  width: min(36vw, 390px);
+  column-gap: 12px;
+  padding: 6px 0 16px 16px;
+  background: #101923f0;
+  border: 1px solid #f1f4f629;
   border-radius: 8px;
+  box-shadow: 0 8px 26px #0006;
+  animation: arrive 250ms ease-out;
 }
 #tutorial b {
-  color: var(--amber);
-  letter-spacing: 0.12em;
+  color: #ed9248;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+#tutorial strong {
+  font-size: 1.07em;
+  line-height: 1.3;
 }
 #tutorial button {
-  grid-area: 1/2/3/3;
-  align-self: center;
-  padding: 7px;
+  padding: 0 16px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: #bcc7ce;
+  font-weight: 400;
+  font-size: 13px;
+  white-space: nowrap;
 }
+#tutorial p {
+  grid-column: 1 / -1;
+  margin: 0 16px 0 0;
+  color: #dfe7eb;
+}
+#tutorial div {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+  margin: 13px 16px 0 0;
+}
+#tutorial i {
+  height: 2px;
+  background: #f1f4f633;
+}
+#tutorial i.done {
+  background: #ed92488c;
+}
+#tutorial i.now {
+  background: #ed9248;
+}
+/* The spotlight belongs to one control. It breathes three times, then holds as a steady ring. */
 .spot {
-  outline: 2px solid #ed9248;
-  outline-offset: 4px;
+  position: relative;
+}
+.spot::after {
+  content: '';
+  position: absolute;
+  inset: -7px;
+  border: 1.5px solid #ed9248;
+  border-radius: 14px;
+  box-shadow:
+    0 0 0 1px #10192380,
+    0 0 24px 2px #ed92484d,
+    inset 0 0 12px #ed924826;
+  pointer-events: none;
+  animation: spot 2s ease-in-out 3;
+}
+#stick.spot::after,
+.shutter.spot::after {
+  border-radius: 50%;
+}
+@keyframes spot {
+  50% {
+    opacity: 0.4;
+  }
 }
 #loading {
   position: fixed;
@@ -654,16 +742,13 @@ dialog {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: max(8dvh, var(--top)) max(6vw, var(--right)) max(5dvh, var(--bottom)) max(6vw, var(--left));
-  background:
-    linear-gradient(90deg, #101923 0%, #101923dc 30%, #10192355 73%),
-    linear-gradient(transparent 45%, #101923ee),
-    url('/loading-bg.webp') center / cover,
-    #192834;
+  gap: 16px;
+  padding: max(8dvh, var(--top)) max(6vw, var(--right)) max(6dvh, var(--bottom)) max(6vw, var(--left));
+  background: #101923;
   color: #f1f4f6;
   animation: arrive 250ms ease-out;
   transition: opacity 350ms ease-out;
-  overflow: auto;
+  overflow: hidden auto;
 }
 @keyframes arrive {
   from {
@@ -674,69 +759,181 @@ dialog {
   opacity: 0;
   pointer-events: none;
 }
-.brand strong,
-.load-work b {
-  color: #ed9248;
-  letter-spacing: 0.14em;
+/* The photo sits right of centre so the stencilled weights clear the title and the seam stays in shade. */
+.load-photo {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  width: var(--app-w);
+  height: var(--app-h);
+  overflow: hidden;
+}
+.load-photo::before,
+.load-photo::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.load-photo::before {
+  left: 21%;
+  width: 100%;
+  background: #192834 url('/loading-bg.webp') center / cover;
+  animation: settle 1600ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.load-photo::after {
+  background:
+    linear-gradient(transparent 46%, #101923d9 76%, #101923 100%),
+    linear-gradient(90deg, #101923 22%, #101923e0 40%, #1019238c 60%, #1019232e 82%);
+}
+@keyframes settle {
+  from {
+    transform: scale(1.035);
+  }
+}
+.brand {
+  width: fit-content;
 }
 .brand strong {
-  font-size: clamp(13px, 1.2vw, 20px);
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  color: #ed9248;
+  font-size: clamp(12px, 1.1vw, 18px);
+  letter-spacing: 0.14em;
+}
+.brand strong::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: #f1f4f64d;
 }
 .brand h1 {
   font:
-    900 clamp(36px, 5.4vw, 96px)/1 Arial,
+    900 clamp(36px, 5.8vw, 108px)/1 Arial,
     sans-serif;
   letter-spacing: -0.035em;
-  margin: 3dvh 0 2dvh;
+  margin: 2.6dvh 0 2dvh;
 }
 .brand div {
-  font-size: clamp(18px, 2vw, 32px);
-  letter-spacing: 0.05em;
+  font-size: clamp(17px, 1.9vw, 32px);
+  letter-spacing: 0.06em;
+  line-height: 1.35;
 }
 .brand small {
   display: block;
-  margin-top: 6px;
-  font-size: clamp(14px, 1.4vw, 22px);
+  margin-top: 4px;
+  font-size: clamp(13px, 1.25vw, 21px);
 }
 #loading small,
 .load-work p {
-  color: #d2dee6;
+  color: #c6d3dc;
 }
-#loading > small {
-  align-self: flex-end;
-  letter-spacing: 0.06em;
-}
-.load-work {
-  width: min(580px, 64vw);
-  margin-top: auto;
-  padding: 4dvh 0;
-}
-.load-work [role='status'] {
+.load-head,
+.load-foot,
+.recovery {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
+}
+.load-head {
+  align-items: flex-end;
+  gap: 20px;
+}
+.load-head span {
+  display: block;
   font-size: clamp(15px, 1.4vw, 24px);
+  line-height: 1.35;
 }
-.load-work b {
-  font-size: 1.4em;
-  letter-spacing: 0;
+.load-head small,
+.load-foot small {
+  display: block;
+  font-size: clamp(12px, 0.95vw, 16px);
+  line-height: 1.45;
 }
+.load-head b {
+  font-size: clamp(32px, 4.4vw, 76px);
+  font-weight: 400;
+  line-height: 0.86;
+  letter-spacing: -0.03em;
+}
+/* The fill and its head move by transform, which keeps them smooth while startup work holds the main thread. */
 .load-work [role='progressbar'] {
-  height: 5px;
-  background: #ffffff38;
-  margin: 12px 0 16px;
+  position: relative;
+  height: 3px;
+  margin: 16px 0 20px;
+  background: #f1f4f63d;
+}
+.load-work i,
+.load-work em {
+  position: absolute;
+  inset: 0;
+  transition: transform 200ms ease-out;
 }
 .load-work i {
-  display: block;
-  height: 100%;
   background: #ed9248;
-  box-shadow: 0 0 15px #ed924873;
-  width: var(--progress);
-  transition: width 200ms;
+  transform: scaleX(var(--progress));
+  transform-origin: left;
+}
+.load-work em {
+  transform: translateX(calc((var(--progress) - 1) * 100%));
+}
+.load-work em::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: -6px;
+  width: 2px;
+  height: 15px;
+  background: #ed9248;
+  box-shadow: 0 0 14px 1px #ed924899;
+}
+.load-work s {
+  position: absolute;
+  top: 7px;
+  width: 1px;
+  height: 6px;
+  background: #f1f4f680;
+}
+.load-work s.past {
+  background: #ed9248;
+}
+.load-foot {
+  align-items: flex-end;
+  gap: 8px 24px;
+}
+.load-foot p {
+  margin: 0;
+  font-size: clamp(13px, 1.05vw, 18px);
+  color: #f1f4f6;
+}
+#loading .credit {
+  flex: none;
+  margin-left: auto;
+  color: #f1f4f6;
+}
+/* Recovery opens above the scale, so the progress reading never jumps when it appears. */
+.recovery {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #f1f4f633;
 }
 .recovery div {
-  color: var(--amber);
-  margin-bottom: 8px;
+  margin-right: auto;
+  color: #ffbd85;
+  line-height: 1.4;
+}
+#loading button {
+  border: 1px solid #f1f4f64d;
+  border-radius: 4px;
+  background: #192834;
+  box-shadow: none;
+}
+#loading button.primary {
+  border-color: #ed9248;
+  background: #ed9248;
+  color: #101923;
 }
 .album-grid {
   display: grid;
@@ -771,33 +968,53 @@ a[download] {
 }
 @media (max-height: 520px) {
   #tutorial {
-    top: calc(var(--top) + 70px);
-    padding: 8px 10px;
-    max-width: min(44vw, 345px);
+    top: calc(var(--top) + 64px);
+    width: min(44vw, 345px);
+    padding: 0 0 12px 12px;
   }
-  .load-work {
-    padding: 12px 0;
+  #tutorial button {
+    padding: 0 12px;
+    font-size: 12px;
+  }
+  #tutorial p {
+    margin-right: 12px;
+    line-height: 1.45;
+  }
+  #tutorial div {
+    margin: 10px 12px 0 0;
   }
   .load-work [role='progressbar'] {
-    margin: 6px 0;
+    margin: 11px 0 17px;
   }
-  #loading:has(.recovery:not([hidden])) {
-    padding-top: var(--top);
-    padding-bottom: var(--bottom);
+  .recovery {
+    margin-bottom: 12px;
+    padding-bottom: 10px;
   }
-  #loading:has(.recovery:not([hidden])) .brand h1 {
-    margin: 6px 0;
+  #loading:has(.recovery:not([hidden])) .tip small {
+    display: none;
+  }
+}
+/* Upright phones see this screen only until the rotate notice loads, so the credit takes its own line. */
+@media (max-width: 520px) {
+  .load-foot {
+    flex-wrap: wrap;
   }
 }
 @media (prefers-reduced-motion: reduce) {
   #loading,
-  .load-work i {
+  #tutorial,
+  .spot::after,
+  .load-photo::before,
+  .load-work i,
+  .load-work em {
     transition: none;
     animation: none;
   }
 }
 #loading.preview,
-#loading.preview i {
+#loading.preview .load-photo::before,
+#loading.preview i,
+#loading.preview em {
   animation: none;
   transition: none;
 }

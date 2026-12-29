@@ -27,23 +27,40 @@ const tips = [
     'Water marks may provide clues but do not necessarily establish causation.',
   ],
 ]
+const locales = ['zh-TW', 'en']
+/** The scale is divided where the real startup stages end, so a tick is only passed by finished work. */
+const marks = Object.values(weights)
+  .map((_, i, all) => all.slice(0, i + 1).reduce((a, b) => a + b))
+  .slice(0, -1)
 type Preview = { progress?: number; elapsedMs?: number; language?: Language; stage?: Stage; error?: string }
 export function loadingScreen(tracker: LoadingTracker, language: Language) {
   const el = document.createElement('section')
   el.id = 'loading'
-  el.innerHTML = `<div class="brand"><strong>BEYOND SERIES · 03</strong><h1>BEYOND THE DOCK</h1>
-    <div>貨物到達後的前 30 分鐘</div><small>The first 30 minutes matter.</small></div>
-    <div class="load-work"><div role="status"><span></span><b></b></div>
-    <div role="progressbar" aria-label="BEYOND THE DOCK"><i></i></div><p></p>
-    <div class="recovery"><div></div><button></button> <button class="primary"></button></div></div>
-    <small>Designed by Gary Chen</small>`
+  el.innerHTML = `<div class="load-photo" aria-hidden="true"></div>
+    <div class="brand"><strong>BEYOND SERIES · 03</strong><h1>BEYOND THE DOCK</h1>
+    <div>貨物到達後的前 30 分鐘</div><small lang="en">The first 30 minutes matter.</small></div>
+    <div class="load-work">
+    <div class="recovery" aria-live="polite" hidden><div></div><button type="button"></button><button type="button" class="primary"></button></div>
+    <div class="load-head"><div role="status"><span></span><small></small></div><b></b></div>
+    <div role="progressbar" aria-label="BEYOND THE DOCK"><i></i><em></em>${marks.map((n) => `<s style="left:${n}%"></s>`).join('')}</div>
+    <div class="load-foot"><div class="tip"><p></p><small></small></div><small class="credit" lang="en">Designed by Gary Chen</small></div>
+    </div>`
   document.body.append(el)
+  const find = (selector: string) => el.querySelector<HTMLElement>(selector)!
   const [wait, reload] = el.querySelectorAll('button'),
-    recovery = el.querySelector<HTMLElement>('.recovery')!
-  const bar = el.querySelector('[role=progressbar]')!
+    recovery = find('.recovery'),
+    message = find('.recovery div'),
+    bar = find('[role=progressbar]'),
+    percent = find('b'),
+    tip = find('.tip'),
+    stageText = [find('.load-head span'), find('.load-head small')],
+    tipText = [find('.tip p'), find('.tip small')],
+    ticks = el.querySelectorAll('s')
   let preview: Preview | undefined,
     timer = 0,
-    fade = 0
+    fade = 0,
+    lastTip = -1
+  const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
   function state() {
     const real = tracker.state
     if (!preview) return { ...real, visible: !el.hidden, preview: false }
@@ -72,30 +89,42 @@ export function loadingScreen(tracker: LoadingTracker, language: Language) {
     preview = undefined
     el.classList.remove('leaving', 'preview')
   }
+  const put = (node: HTMLElement, value: string) => {
+    if (node.textContent !== value) node.textContent = value
+  }
+  /** The chosen language leads. The other one follows in the smaller line. */
+  function pair(nodes: HTMLElement[], copy: string[], i: number) {
+    nodes.forEach((node, n) => {
+      const locale = n ? 1 - i : i
+      put(node, copy[locale])
+      node.lang = locales[locale]
+    })
+  }
   function paint() {
     const s = state(),
       i = (preview?.language ?? language) === 'en' ? 1 : 0
-    const put = (selector: string, value: string) => {
-      const node = el.querySelector(selector)!
-      if (node.textContent !== value) node.textContent = value
-    }
-    put('span', labels[s.stage][i])
+    pair(stageText, labels[s.stage], i)
     if (s.ready) bar.setAttribute('aria-valuetext', labels.begin[i])
     else bar.removeAttribute('aria-valuetext')
-    put('b', s.progress + '%')
+    put(percent, s.progress + '%')
     bar.setAttribute('aria-valuenow', String(s.progress))
-    el.style.setProperty('--progress', s.progress + '%')
-    put('p', tips[Math.floor(s.elapsedMs / 5000) % tips.length][i])
+    el.style.setProperty('--progress', String(s.progress / 100))
+    ticks.forEach((tick, n) => tick.classList.toggle('past', s.progress >= marks[n]))
+    const next = Math.floor(s.elapsedMs / 5000) % tips.length
+    pair(tipText, tips[next], i)
+    if (lastTip >= 0 && next !== lastTip && !preview && !still())
+      tip.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250, easing: 'ease-out' })
+    lastTip = next
     recovery.hidden = !s.timeout && !s.error
-    put('.recovery div', labels[s.error ? 'failed' : s.timeout === 60 ? 'timeout' : 'slow'][i])
+    put(message, labels[s.error ? 'failed' : s.timeout === 60 ? 'timeout' : 'slow'][i])
     wait.hidden = !!s.error || s.timeout < 30
     reload.hidden = !s.error && s.timeout < 30
-    put('button', labels.wait[i])
-    put('.primary', labels.reload[i])
+    put(wait, labels.wait[i])
+    put(reload, labels.reload[i])
     if (!preview && s.canDismiss && !el.classList.contains('leaving')) {
       el.classList.add('leaving')
       clearInterval(timer)
-      fade = window.setTimeout(dismiss, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 350)
+      fade = window.setTimeout(dismiss, still() ? 0 : 350)
     }
   }
   wait.onclick = () => {
