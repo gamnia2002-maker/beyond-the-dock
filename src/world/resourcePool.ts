@@ -77,7 +77,7 @@ export class ResourcePool {
     this.damage.configure(c, legacyWet)
     this.leak.configure(
       legacyWet || !!c?.anomalies.includes('roof_perforation'),
-      legacyWet || !!c?.anomalies.includes('water_ingress'),
+      legacyWet || !!c?.anomalies.some(k=>k==='water_ingress'||k==='water_wet'),
     )
   }
   stats() {

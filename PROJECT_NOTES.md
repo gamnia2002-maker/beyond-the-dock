@@ -1,3 +1,17 @@
+# BEYOND THE DOCK v0.3 / Immersive Experience Edition
+
+## Stage A handoff
+
+The first shift starts with a single light water damage case on P09. Its tutorial-only identifier is water_wet. The original nine incident types and weights are unchanged. Skipping hides the guide for this truck. The truck still counts toward processed when signed. Official averages and streaks exclude tutorial cases. Restarting the tutorial from an official shift saves the current truck and restores it after the replay is skipped, ended or released.
+
+The archive still uses dock-shifts. Each new JPEG uses shift ID / truck index / photo / photo ID. Existing photos keep their numeric storage keys. The album reads the original captures. The score card uses the official average or a labelled tutorial result before the first official settlement. Valid evidence counts photos earning new points. Older v0.2 snapshots have no historical peak streak, so the initial best is the saved current streak.
+
+* Loading logic is in src/core/loadingTracker.ts and src/main.ts. The single scene renderer owns shader compilation and the pooled warm-up. The local loading background comes from the v0.2 S02 canvas.
+* Presentation lives in src/ui/loadingScreen.ts, src/ui/hud.ts, src/ui/photoAlbum.ts and src/styles.css. The audio mix is in src/audio/siteAudio.ts. The PNG layout and local sharing are in src/export/scoreCard.ts.
+* The preferences use btdk.tutorial.1, btdk.audio.1 and btdk.home.1. The active snapshot keeps btdk.shift.2.
+* Build with npm run build, run npm test and run npx playwright test. The v0.3 browser suite writes the 19 acceptance files under v03-verify/shots. Preview progress is isolated from real startup. Use window.__dockDebug.setLoadingPreview({progress:35,elapsedMs:0,language:'zh-TW'}) and dismissLoading() for inspection.
+* Browser emulation covers layout and lifecycle. Measure sustained frame rate, safe areas, transitions and the sound mix on a physical iPhone before release.
+
 # BEYOND THE DOCK v0.2 / Continuous Shift Edition
 
 Gary Chen

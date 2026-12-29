@@ -171,6 +171,48 @@ const zh: typeof en = {
 export const messages = { en, 'zh-TW': zh }
 
 const shiftCopy: Record<string, [string, string]> = {
+  practice: [
+    '教學車次不計入當班平均及連勝。',
+    'Tutorial trucks are excluded from the shift average and streak.',
+  ],
+  water_wet: ['輕度水濕', 'Light water damage'],
+  rotateTitle: ['請將手機橫向旋轉', 'Rotate your device to landscape'],
+  home: ['分享選單 → 加入主畫面', 'Share menu → Add to Home Screen'],
+  album: ['證據照片集', 'Evidence album'],
+  noPhotos: ['尚未拍攝照片', 'No photos yet'],
+  unavailable: ['無法讀取照片', 'Photo unavailable'],
+  card: ['成績卡', 'Score card'],
+  share: ['分享', 'Share'],
+  download: ['下載 PNG', 'Download PNG'],
+  mute: ['靜音', 'Mute'],
+  unmute: ['取消靜音', 'Unmute'],
+  volume: ['音量', 'Volume'],
+  restartTutorial: ['重新開始教學', 'Restart tutorial'],
+  skip: ['略過教學', 'Skip tutorial'],
+  move_look: [
+    '用左側搖桿或 WASD 移動，拖曳右側調整視角。',
+    'Move with the stick or WASD. Drag on the right to look.',
+  ],
+  inspect_seal: [
+    '拍攝外觀，再靠近櫃門，對照工作板核對櫃號及封條。',
+    'Photograph the exterior. Approach the doors and check both IDs against the board.',
+  ],
+  capture_photo: [
+    '靠近並對準封條，剪封前按快門取證。',
+    'Aim at the seal up close. Take a photo before cutting.',
+  ],
+  open_and_light: [
+    '剪封、解鎖，後退兩公尺開門。打開手電筒檢查。',
+    'Cut and unlock. Step back two metres, open the doors and use the flashlight.',
+  ],
+  unload_inspect: [
+    '拍攝原始裝載及水濕，回到門前呼叫堆高機，再對準標籤盤點。',
+    'Record stowage and water damage. Call the forklift from the doors, then tally each label.',
+  ],
+  pod_release: [
+    '開啟工作板，在 POD 記錄水濕棧板，核對 EIR 後簽收放行。',
+    'Open the board. Record wet pallet IDs on the POD, check the EIR, sign and release.',
+  ],
   roof_perforation: ['櫃頂穿孔', 'Roof perforation'],
   side_perforation: ['側板穿孔', 'Side perforation'],
   gasket_aging: ['膠條老化', 'Aged gasket'],

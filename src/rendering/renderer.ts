@@ -68,9 +68,11 @@ export function renderer(canvas: HTMLCanvasElement, camera: T.PerspectiveCamera)
     gl.toneMappingExposure = 0.98
   }
   function resize() {
-    camera.aspect = innerWidth / innerHeight
+    const width = Math.round(window.visualViewport?.width || innerWidth),
+      height = Math.round(window.visualViewport?.height || innerHeight)
+    camera.aspect = width / height
     camera.updateProjectionMatrix()
-    gl.setSize(innerWidth, innerHeight, false)
+    gl.setSize(width, height, false)
   }
   function onLost(e: Event) {
     e.preventDefault()
@@ -86,10 +88,19 @@ export function renderer(canvas: HTMLCanvasElement, camera: T.PerspectiveCamera)
   }
   setup()
   resize()
-  window.addEventListener('resize', resize)
+
   canvas.addEventListener('webglcontextlost', onLost)
   canvas.addEventListener('webglcontextrestored', onRestored)
   return {
+    resize,
+    prepare(scene: T.Scene) {
+      env ??= surroundings(gl)
+      scene.environment = env.texture
+    },
+    compile: (scene: T.Scene) => compileScene(gl, scene, camera),
+    get available() {
+      return !lost && warmed && !gl.getContext().isContextLost()
+    },
     memory: () => ({ ...gl.info.memory }),
     draw(scene: T.Scene) {
       if (lost) return
@@ -129,12 +140,26 @@ export function renderer(canvas: HTMLCanvasElement, camera: T.PerspectiveCamera)
       resize()
     },
     dispose() {
-      window.removeEventListener('resize', resize)
       canvas.removeEventListener('webglcontextlost', onLost)
       canvas.removeEventListener('webglcontextrestored', onRestored)
       env?.dispose()
       env = undefined
       gl.dispose()
     },
+  }
+}
+
+// A failure here is recoverable. The first draw still warms all pooled variants.
+export async function compileScene(
+  gl: Pick<T.WebGLRenderer, 'compileAsync' | 'extensions'>,
+  scene: T.Scene,
+  camera: T.Camera,
+) {
+  try {
+    if (!gl.extensions.has('KHR_parallel_shader_compile') || !gl.compileAsync) return false
+    await gl.compileAsync(scene, camera)
+    return true
+  } catch {
+    return false
   }
 }

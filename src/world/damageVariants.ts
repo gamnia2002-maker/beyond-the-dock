@@ -929,7 +929,7 @@ export function damageVariants(m: ReturnType<typeof dock>, lib: Library) {
       gasket.visible = strip
       for (const o of [...stains, sill]) o.visible = strip
       breakSeal(has('seal_damaged'))
-      for (const p of puddles) p.group.visible = !!c?.affected.water_ingress?.includes(p.id)
+      for (const p of puddles) p.group.visible = !!(c?.affected.water_ingress ?? c?.affected.water_wet)?.includes(p.id)
       touched.forEach((load) => deform(load, 0, 0, 1))
       touched.clear()
       const crushed = find('carton_crushed'),

@@ -4,7 +4,12 @@ import { messages } from './i18n'
 import { joystick } from '../controls/freeMovement'
 import { next } from '../core/state-machine'
 import { decision, receiptForm } from './receipts'
+import { photoAlbum } from './photoAlbum'
+import { scoreCard, offerShare } from '../export/scoreCard'
 const paths: Record<string, string> = {
+  album: 'M3 4h18v16H3z M3 16l5-5 4 4 3-3 6 6 M16 8h1',
+  mute: 'M3 9h4l5-5v16l-5-5H3z M16 8q4 4 0 8 M19 5q7 7 0 14',
+  unmute: 'M3 9h4l5-5v16l-5-5H3z M16 9l6 6m0-6-6 6',
   camera: 'M3 7h4l2-3h6l2 3h4v13H3z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
   flashlight: 'M5 3h14v4l-4 5v9H9v-9L5 7z M5 7h14 M12 14v2',
   board: 'M9 5H5v16h14V5h-4 M9 3h6v4H9z M9 12h6M9 16h4',
@@ -33,7 +38,7 @@ export function hud(game: ShiftGame) {
   }
   const button = (id: string, label = t(id), style = '') =>
     `<button type="button" data-id="${id}" class="${style}" aria-label="${t(id)}" title="${t(id)}">${label}</button>`
-  root.innerHTML = `<header></header><section id="stick"><i></i></section><i id="aim"></i><aside></aside><div id="warning"></div>`
+  root.innerHTML = `<header></header><section id="stick"><i></i></section><i id="aim"></i><aside></aside><section id="tutorial" hidden></section><div id="warning"></div>`
   const rotate = document.createElement('section')
   document.body.append(root.querySelector('#warning')!)
   rotate.id = 'rotate'
@@ -47,20 +52,51 @@ export function hud(game: ShiftGame) {
     game.view.cancel()
     reset()
   }
+  let background = false,
+    home = true
+  try {
+    home = !localStorage.getItem('btdk.home.1')
+  } catch {}
+  rotate.onclick = (e) => {
+    if (!(e.target as Element).closest('button')) return
+    home = false
+    rotate.querySelector('p')?.remove()
+    try {
+      localStorage.setItem('btdk.home.1', '1')
+    } catch {}
+  }
   const pause = () => {
     const portrait = innerHeight > innerWidth
     rotate.hidden = !portrait
-    game.paused = portrait || document.hidden || !!mode
+    game.paused = portrait || document.hidden || background || !!mode
+    game.audio.pause(game.paused || !!game.preview || game.shift.ended)
     game.view.disabled = game.paused || !!game.preview
     if (game.paused) clear()
+    if (portrait || document.hidden || background) game.audio.stopConfirmation()
   }
   window.addEventListener('resize', pause)
-  window.addEventListener('blur', clear)
+  for (const event of ['blur', 'pagehide'])
+    window.addEventListener(event, () => {
+      background = true
+      pause()
+    })
+  for (const event of ['focus', 'pageshow'])
+    window.addEventListener(event, () => {
+      background = false
+      pause()
+    })
   window.addEventListener('touchcancel', (e) => {
     if (!e.touches.length) clear()
   })
   document.addEventListener('visibilitychange', pause)
+  const urls = new Set<string>()
+  const cleanup = () => {
+    urls.forEach((url) => URL.revokeObjectURL(url))
+    urls.clear()
+  }
   const close = () => {
+    cleanup()
+    dialog.replaceChildren()
     mode = ''
     dialog.close()
     if (photoUrl) URL.revokeObjectURL(photoUrl)
@@ -68,6 +104,7 @@ export function hud(game: ShiftGame) {
     pause()
   }
   function modal(id: string, html: string, locked = false) {
+    cleanup()
     mode = id
     dialog.innerHTML = `<div class="cap"><strong>BEYOND THE DOCK / SHIFT 01</strong>${locked ? '' : button('close', icon('close'))}</div>${html}`
     if (!dialog.open) dialog.show()
@@ -92,7 +129,8 @@ export function hud(game: ShiftGame) {
       ${r ? `<b>${r.score}</b> / 100<br>${t('total')}` : ''}</div>
       <dl>${metrics.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></div>
       ${r?.feedback[s.language].map((x) => '<p>' + x + '</p>').join('') ?? ''}
-      <footer>${h.ended ? button('start', t('start'), 'primary') : button('release', t('release'), 'primary') + button('review') + button('end')}</footer><small>Gary Chen</small>`,
+      ${s.tutorial ? '<p>' + t('practice') + '</p>' : ''}
+      <footer>${button('album')}${button('card')}${h.ended ? button('start', t('start'), 'primary') : button('release', t('release'), 'primary') + button('review') + button('end')}</footer><small>Gary Chen</small>`,
       true,
     )
   }
@@ -101,8 +139,9 @@ export function hud(game: ShiftGame) {
       'pause',
       `<h2>${t('pause')}</h2><p>WASD / ${t('move')} · ${t('drag')} · E / ${t('interact')}</p>
       <label>${t('quality')} <select id="quality">${['low', 'medium', 'high'].map((q) => `<option value="${q}" ${game.state.quality === q ? 'selected' : ''}>${t(q)}</option>`).join('')}</select></label>
-      <label><input id="sound" type="checkbox" ${game.audio.enabled ? 'checked' : ''}>${t('sound')}</label>
-      <footer>${button('language')}${button('back', t('back'), 'primary')}${game.moving ? '' : button('end')}</footer>`,
+      <label><input id="sound" type="checkbox" ${!game.audio.stats.muted ? 'checked' : ''}>${t('sound')}</label>
+      <label>${t('volume')}<input type="range" id="volume" min="0" max="1" step="0.01" value="${game.audio.stats.volume}"></label>
+      <footer>${button('restartTutorial')}${button('language')}${button('back', t('back'), 'primary')}${game.moving ? '' : button('end')}</footer>`,
     )
   }
   async function board(prior = false) {
@@ -129,6 +168,7 @@ export function hud(game: ShiftGame) {
       <p>${t('tally')} (${s.tally.length}) / ${tally}</p>${review || '<p>' + t('evidenceGuide') + '</p>'}
       ${!prior && !game.moving && s.stage === 'tally_and_inspection' ? button('pod', t('pod'), 'primary') : ''}
       ${!prior && game.shift.index > 1 ? button('prior') : ''}
+      ${button('album')}
       <details><summary>${t('photos')} / ${s.photos.length}</summary><div id="photos">${s.photos.map((p, i) => button('photo' + i, i + 1 + ' · ' + p.hits.map(t).join(', ') + ' / ' + p.grade)).join('')}</div><img hidden alt="${t('photos')}"></details>
       <details><summary>${t('events')}</summary>${s.events.map((e) => t(e.id)).join(' · ')}</details>
       ${signing ? receiptForm(s, t) : ''}`,
@@ -143,12 +183,44 @@ export function hud(game: ShiftGame) {
       }
   }
   async function showPhoto(index: number) {
-    const blob = await game.archive.image(game.shift.id + '/' + (game.shift.index - Number(previous)), index)
+    const key = game.shift.id + '/' + (game.shift.index - Number(previous))
+    const s = previous ? await game.archive.read(key) : game.state
     const img = dialog.querySelector('img')
-    if (!blob || !img) return
+    const photo = s?.photos[index]
+    const blob = await game.archive.image(key, photo?.legacyIndex ?? photo?.photoId ?? index)
+    if (!blob || !img?.isConnected) return
     if (photoUrl) URL.revokeObjectURL(photoUrl)
     img.src = photoUrl = URL.createObjectURL(blob)
     img.hidden = false
+  }
+  async function album() {
+    modal('album', '<h2>' + t('album') + '</h2><section id="album"></section>')
+    await photoAlbum(dialog.querySelector('#album')!, game, t, urls)
+  }
+  function card() {
+    const url = scoreCard(game.shift, game.state)
+    modal(
+      'card',
+      `<img id="score-card" alt="${t('card')}" src="${url}"><footer>${button('share')}<a download="beyond-the-dock.png" href="${url}">${t('download')}</a></footer>`,
+    )
+    offerShare(dialog.querySelector('[data-id=share]')!, url)
+  }
+  function restart() {
+    close()
+    game.restartTutorial()
+    start.copy(game.world.camera.position)
+    facing.copy(game.world.camera.quaternion)
+    update()
+  }
+  function skip() {
+    game.skipTutorial()
+    update()
+  }
+  function audioSettings(opts: { muted?: boolean; volume?: number }) {
+    const stats = game.audio.configure(opts)
+    const id = stats.muted ? 'unmute' : 'mute'
+    root.querySelector('[data-id=mute],[data-id=unmute]')!.outerHTML = button(id, icon(id))
+    return stats
   }
   const summary = () => game.shift.ended || (!!game.state.report && !game.moving)
   function run(id: string) {
@@ -156,6 +228,17 @@ export function hud(game: ShiftGame) {
     if (id === 'close' || id === 'back') {
       close()
       if (summary()) debrief()
+      return
+    }
+    if (id === 'album') {
+      void album()
+      return
+    }
+    if (id === 'card') return card()
+    if (id === 'restartTutorial') return restart()
+    if (id === 'skip') return skip()
+    if (id === 'mute' || id === 'unmute') {
+      audioSettings({ muted: id === 'mute' })
       return
     }
     if (id === 'pause') {
@@ -177,6 +260,7 @@ export function hud(game: ShiftGame) {
     }
     if (game.preview) return
     if (id === 'end') {
+      close()
       game.end()
       return
     }
@@ -217,7 +301,11 @@ export function hud(game: ShiftGame) {
   dialog.onchange = (e) => {
     const el = e.target as HTMLInputElement
     if (el.id === 'quality') game.setQuality(el.value as QualityLevel)
-    if (el.id === 'sound') game.audio.enabled = el.checked
+    if (el.id === 'sound') audioSettings({ muted: !el.checked })
+  }
+  dialog.oninput = (e) => {
+    const el = e.target as HTMLInputElement
+    if (el.id === 'volume') audioSettings({ volume: el.valueAsNumber })
   }
   root.onclick = dialog.onclick = (e) => {
     const id = (e.target as HTMLElement).closest('button')?.dataset.id
@@ -251,8 +339,11 @@ export function hud(game: ShiftGame) {
       '<div class="turn" aria-hidden="true"><i></i>' +
       icon('rotate') +
       '</div><strong>' +
+      t('rotateTitle') +
+      '</strong><span>' +
       t('rotate') +
-      '</strong><small>BEYOND THE DOCK / Gary Chen</small>'
+      '</span><small>BEYOND THE DOCK / Gary Chen</small>' +
+      (home ? '<p>' + t('home') + ' ' + button('close', icon('close')) + '</p>' : '')
     const hint = game.moving
       ? game.life.phase
       : s.pending === 'unload'
@@ -271,7 +362,7 @@ export function hud(game: ShiftGame) {
               } as Record<string, string>
             )[next(s)]
     root.querySelector('header')!.innerHTML =
-      `<div><strong>BEYOND THE DOCK</strong> / ${t('truck')} ${number()} · ${t(game.moving ? game.life.phase : s.stage)}<p>${t(hint || 'waiting')}</p></div><section class="tools"><span class="pill" title="${t('streak')}" aria-label="${t('streak')} ${game.shift.streak}">${icon('streak')}<b>${game.shift.streak}</b></span>${button('language')}</section>`
+      `<div><strong>BEYOND THE DOCK</strong> / ${t('truck')} ${number()} · ${t(game.moving ? game.life.phase : s.stage)}<p>${t(hint || 'waiting')}</p></div><section class="tools"><span class="pill" title="${t('streak')}" aria-label="${t('streak')} ${game.shift.streak}">${icon('streak')}<b>${game.shift.streak}</b></span>${button('album', icon('album'))}${button(game.audio.stats.muted ? 'unmute' : 'mute', icon(game.audio.stats.muted ? 'unmute' : 'mute'))}${button('language')}</section>`
     root.querySelector('aside')!.innerHTML =
       button('interact', t('interact'), 'primary') +
       '<nav>' +
@@ -294,7 +385,39 @@ export function hud(game: ShiftGame) {
     else if (mode === 'summary' || game.preview) close()
     pause()
   })
-  return () => {
+  const guide = root.querySelector<HTMLElement>('#tutorial')!
+  const start = game.world.camera.position.clone()
+  const facing = game.world.camera.quaternion.clone()
+  let guideKey = ''
+  function update() {
+    const tutorial = game.tutorial
+    if (
+      game.state.tutorial &&
+      !game.paused &&
+      (game.world.camera.position.distanceTo(start) > 0.18 ||
+        game.world.camera.quaternion.angleTo(facing) > 0.1)
+    )
+      tutorial.advance(1)
+    const { node, step, active } = tutorial.state
+    const visible = active && !!game.state.tutorial && !game.preview && !game.moving
+    const key = [visible, step, game.state.language].join('/')
+    if (key !== guideKey || (visible && !root.querySelector('.spot'))) {
+      guideKey = key
+      guide.hidden = !visible
+      root.querySelector('.spot')?.classList.remove('spot')
+      if (visible) {
+        guide.innerHTML = `<b>0${step + 1} / 06</b><span>${t(node)}</span>${button('skip')}`
+        const selector = [
+          '#stick',
+          '[data-id=interact]',
+          '[data-id=camera]',
+          '[data-id=flashlight]',
+          '[data-id=interact]',
+          '[data-id=board]',
+        ][step]
+        root.querySelector(selector)?.classList.add('spot')
+      }
+    }
     const el = root.querySelector<HTMLButtonElement>('[data-id=interact]')!,
       id = game.action
     el.disabled = !id
@@ -306,4 +429,6 @@ export function hud(game: ShiftGame) {
     const warning = document.querySelector('#warning')!
     if (game.warning && warning.textContent !== t('storage')) warning.textContent = t('storage')
   }
+  update()
+  return { update, close, restart, skip, settings, audioSettings, album, card }
 }
