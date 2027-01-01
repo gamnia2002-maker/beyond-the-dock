@@ -14,6 +14,8 @@ export const EIR_PRESET_PHRASES = {
 
 type Details = {
   reason?: string
+  /** Recorded timestamp for driver unavailable (ISO or shift time). Required when outcome is 'unavailable'. */
+  unavailableTime?: string
   supervisorNotified?: boolean
   substituteEvidenceIds?: PhotoId[]
   /** Photos that exist for this truck. Substitute evidence outside this list is dropped. */
@@ -22,6 +24,7 @@ type Details = {
 export interface ManagedEirDocument extends EirDocument {
   driverConfirmation?: DriverConfirmation
   refusalReason?: string
+  unavailableTime?: string
   supervisorNotified?: boolean
   substituteEvidenceIds?: PhotoId[]
   lastNotationNumber?: number
@@ -46,7 +49,7 @@ function filterIds(doc: EirDocument, ids: PhotoId[], valid: Iterable<PhotoId>) {
 
 function pending(doc: ManagedEirDocument): ManagedEirDocument {
   return {
-    ...doc, driverConfirmation: 'pending', refusalReason: undefined, supervisorNotified: false,
+    ...doc, driverConfirmation: 'pending', refusalReason: undefined, unavailableTime: undefined, supervisorNotified: false,
     substituteEvidenceIds: [], confirmationBeforeRelease: false,
     notations: doc.notations.map(n => ({
       ...n, driverConfirmation: 'pending', driverNote: undefined,
@@ -104,20 +107,28 @@ export function requestDriverConfirmation(doc: ManagedEirDocument, outcome: Excl
   details: Details = {}): ManagedEirDocument {
   const confirmed = outcome === 'confirmed'
   const refusalReason = confirmed ? undefined : details.reason?.trim()
+  const unavailableTime = outcome === 'unavailable' ? details.unavailableTime?.trim() : undefined
   const substitutes = filterIds(doc, details.substituteEvidenceIds ?? [], details.validPhotoIds ?? [])
+  const note = outcome === 'unavailable' && refusalReason && unavailableTime
+    ? `${refusalReason} (${unavailableTime})`
+    : refusalReason
   return {
-    ...doc, driverConfirmation: outcome, refusalReason, confirmationBeforeRelease: !doc.releasedAt,
+    ...doc, driverConfirmation: outcome, refusalReason, unavailableTime, confirmationBeforeRelease: !doc.releasedAt,
     supervisorNotified: !confirmed && !!details.supervisorNotified,
     substituteEvidenceIds: confirmed ? [] : substitutes,
     notations: doc.notations.map(n => ({
-      ...n, driverConfirmation: outcome, driverNote: refusalReason, signatureInvalidated: false,
+      ...n, driverConfirmation: outcome, driverNote: note, signatureInvalidated: false,
     })),
   }
 }
 
 export function acknowledged(doc: ManagedEirDocument, n: EirNotation, valid?: ReadonlySet<PhotoId>) {
   if (n.driverConfirmation === 'confirmed') return !n.signatureInvalidated
-  return n.driverConfirmation !== 'pending' && !!doc.refusalReason?.trim() && !!doc.supervisorNotified &&
+  if (n.driverConfirmation === 'unavailable') {
+    return !!doc.refusalReason?.trim() && !!doc.unavailableTime?.trim() && !!doc.supervisorNotified &&
+      !!doc.substituteEvidenceIds?.some(id => !valid || valid.has(id))
+  }
+  return n.driverConfirmation === 'refused' && !!doc.refusalReason?.trim() && !!doc.supervisorNotified &&
     !!doc.substituteEvidenceIds?.some(id => !valid || valid.has(id))
 }
 

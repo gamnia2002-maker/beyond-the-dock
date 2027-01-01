@@ -15,8 +15,9 @@ import { act, complete } from '../core/state-machine'
 import type { GameState, CameraPresetId, PodDecision } from '../contracts/types'
 import type { PerspectiveCamera } from 'three'
 import type { Anomaly } from '../core/incidentRules'
+import { V04Session, type V04SerializedSession } from './v04Session'
 
-type Snapshot = { state: GameState; shift: ShiftManager; life: TruckLifecycle; suspended?: Snapshot }
+type Snapshot = { state: GameState; shift: ShiftManager; life: TruckLifecycle; suspended?: Snapshot; v04?: V04SerializedSession }
 const key = 'btdk.shift.2'
 export function savedShift(): Snapshot | undefined {
   try {
@@ -35,6 +36,7 @@ export class ShiftGame extends GameController {
   paused = false
   audio = new SiteAudio()
   tutorial: Tutorial
+  v04!: V04Session
   private suspended?: Snapshot
   private pendingPhotos = new Set<Promise<void>>()
   warning = false
@@ -67,9 +69,18 @@ export class ShiftGame extends GameController {
       this.view.move(views.safe, true)
       this.world.travel(this.life.phase, this.life.elapsed)
     }
+    this.v04 = new V04Session(this.shift.id, this.shift.index, this.state, saved?.v04)
+    this.world.v04Cartons.configure(this.v04.log.cartons, this.v04.physics)
     this.view.obstacles = () => proxies(this.state, this.moving)
+    void this.initV04Physics()
     this.notify()
     void this.archive.checkQuota()
+  }
+  async initV04Physics(simulateFailure = typeof location !== 'undefined' && new URLSearchParams(location.search).get('physics') === 'fail') {
+    const mode = await this.v04.initPhysics(simulateFailure)
+    this.world.v04Cartons.configure(this.v04.log.cartons, this.v04.physics)
+    this.notify()
+    return mode
   }
   loadSeed(value: number) {
     this.debugRun = true
@@ -106,7 +117,7 @@ export class ShiftGame extends GameController {
       try {
         localStorage.setItem(
           key,
-          JSON.stringify({ state: s, shift: this.shift, life: this.life, suspended: this.suspended }),
+          JSON.stringify({ state: s, shift: this.shift, life: this.life, suspended: this.suspended, v04: this.v04?.serialize() }),
         )
       } catch {
         this.warning = true
@@ -116,7 +127,9 @@ export class ShiftGame extends GameController {
     super.notify()
   }
   override performAction(id: string) {
+    if (id === 'open' && !this.debugRun && !this.preview && this.v04?.safetyStopActive) return false
     const ok = super.performAction(id)
+    if (ok && id === 'inspect' && this.v04) this.v04.recordExteriorInspection(this.state.events.some((e) => e.id === 'open'))
     if (ok && (id === 'cut' || id === 'unlock' || id === 'open')) {
       const { x, z } = this.world.camera.position
       this.audio.play(id, 1 / (1 + Math.hypot(x, z) / 4))
@@ -125,7 +138,11 @@ export class ShiftGame extends GameController {
   }
   override signPod(d: PodDecision) {
     const result = super.signPod(d)
-    if (result) this.audio.confirm()
+    if (result) {
+      this.v04?.settle(this.state.tally, d)
+      this.audio.confirm()
+      this.notify()
+    }
     return result
   }
   async album() {
@@ -137,6 +154,13 @@ export class ShiftGame extends GameController {
     this.frame(0)
     const p = super.triggerCapture()
     if (!this.preview && this.state.incident && !this.state.pod) {
+      if (this.v04 && p.photoId) {
+        const hit = this.world.v04Cartons.pickCarton(this.world.camera, 5)
+        const targetId = hit?.cartonId ?? this.v04.targetedCartonId
+        const pos = targetId ? this.world.v04Cartons.getCartonPosition(targetId) : null
+        const opened = this.state.events.some((e) => e.id === 'open')
+        this.v04.recordPhoto(p.photoId, this.world.camera, pos, targetId, opened)
+      }
       const id = this.shift.key,
         index = p.photoId!
       this.audio.play('camera')
@@ -215,9 +239,19 @@ export class ShiftGame extends GameController {
     const { language, quality } = this.state
     this.state = { ...s, language, quality }
     this.mount()
+    if (this.v04) {
+      this.v04.resetForTruck(this.shift.id, this.shift.index, this.state)
+      this.world.v04Cartons.configure(this.v04.log.cartons, this.v04.physics)
+      void this.initV04Physics()
+    }
     this.notify()
   }
   release(safe: boolean) {
+    if (!this.debugRun && !this.preview && this.v04) {
+      const rel = this.v04.checkRelease()
+      if (rel.hardBlocked) return false
+      this.v04.markReleased(!rel.eirComplete)
+    }
     if (
       this.preview ||
       this.shift.ended ||
@@ -256,6 +290,12 @@ export class ShiftGame extends GameController {
   }
   override frame(dt: number) {
     this.view.disabled = !!this.preview || this.paused
+    if (this.v04) {
+      this.view.speedMultiplier = this.v04.carrySpeedMultiplier
+      this.v04.step(this.paused ? 0 : dt, this.world.camera)
+      this.v04.targetedCartonId = this.world.v04Cartons.pickCarton(this.world.camera)?.cartonId ?? null
+      this.world.v04Cartons.sync(this.v04.log.cartons, this.v04.physics, this.v04.preview, this.v04.heldCartonId)
+    }
     super.frame(this.paused ? 0 : dt)
   }
   override stepSim(dt: number) {

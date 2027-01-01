@@ -9,6 +9,7 @@ import { headlamps, lighting } from './lighting/dock-lighting'
 import { acquire, release } from './materials/procedural-materials'
 
 import { DockMotion, smooth } from './motion/motion-controller'
+import { V04CartonLayer } from './v04Cartons'
 const presets: Record<CameraPresetId, View> = {
   S01: views.dock_overview,
   S02: views.seal_closeup,
@@ -31,6 +32,7 @@ export class DockWorld implements WorldAdapter {
   scene = new T.Scene()
   motion: DockMotion
   readonly pool: ResourcePool
+  readonly v04Cartons: V04CartonLayer
   private moving = false
   private model
   private lights
@@ -50,6 +52,7 @@ export class DockWorld implements WorldAdapter {
     this.leak = this.pool.leak
     this.lights = lighting(this.scene, camera)
     headlamps(this.model.truck)
+    this.v04Cartons = new V04CartonLayer(this.scene)
     this.motion = new DockMotion(s)
     this.reset(s)
   }

@@ -205,7 +205,16 @@ export function scoreV04Truck(input: V04ScoringInput): V04SettlementReport {
   if (eir.missing) add('release_without_eir',
     '空櫃放行前未在交接單註記櫃損，可能增加日後求償或代位追償的舉證難度。肇因與責任尚待確認。',
     'Releasing the empty container without an EIR notation may make recovery or subrogation harder to support. Cause and liability remain unconfirmed.')
-  if (log.containerDamages.length > 0 && log.incidentLinks.some(l => l.affectedCartonIds.length > 0 &&
+  const hasWaterDamage = log.containerDamages.some(d =>
+    d.kind === 'roof_puncture' || d.kind === 'side_panel_rust_through' || d.kind === 'door_seal_damage')
+  const hasUnrelatedWet = log.incidentLinks.some(l =>
+    (l.relationshipType === 'none' || l.relationshipType === 'unrelated_coincident') &&
+    l.affectedCartonIds.some(id => log.cartons.find(c => c.cartonId === id)?.appearance === 'wet'))
+  if (hasWaterDamage && hasUnrelatedWet) {
+    add('coincidental_water_unrelated',
+      '本車同時存在櫃體滲漏異常與受潮外箱，但水漬分布位置與破洞或縫隙並不吻合，受潮貨物另有其他來源，因此判為無明確關聯。請以現場位置與水痕跡證為準，避免僅憑同時出現即推斷因果。',
+      'This truck had both a container leak anomaly and wet cargo, but the water stain position does not match the hole or seam, indicating another moisture source and no clear causal relation. Rely on observed location and stain evidence rather than coincidence.')
+  } else if (log.containerDamages.length > 0 && log.incidentLinks.some(l => l.affectedCartonIds.length > 0 &&
       (l.relationshipType === 'none' || l.relationshipType === 'unrelated_coincident'))) {
     add('independent_cargo_damage',
       '本車有部分貨損獨立於貨櫃異常發生，並非這次記錄的貨櫃異常所造成。即使貨損位置接近貨櫃異常，也不能只憑位置認定兩者有關；證據不足時，請保留不確定性。',

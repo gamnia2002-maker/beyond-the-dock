@@ -6,6 +6,7 @@ import { next } from '../core/state-machine'
 import { decision, receiptForm } from './receipts'
 import { photoAlbum } from './photoAlbum'
 import { scoreCard, offerShare } from '../export/scoreCard'
+import { releaseMessages, renderEirWorkbench } from './eirPanel'
 const paths: Record<string, string> = {
   album: 'M3 4h18v16H3z M3 16l5-5 4 4 3-3 6 6 M16 8h1',
   mute: 'M3 9h4l5-5v16l-5-5H3z M16 8q4 4 0 8 M19 5q7 7 0 14',
@@ -26,6 +27,7 @@ const icon = (id: string) => `<svg aria-hidden="true" viewBox="0 0 24 24"><path 
 paths.pause = 'M7 4h3v16H7z M14 4h3v16h-3z'
 paths.rotate = 'M8 5h13v9H8z M4 6a10 10 0 0 0 12 14 M12 17l4 3-3 3'
 paths.streak = 'M12 3l2.6 5.6 6 .7-4.4 4.1 1.2 6L12 16.4 6.6 19.4l1.2-6L3.4 9.3l6-.7z'
+paths.eir = 'M6 3h9l4 4v14H6z M14 3v5h5 M9 12h6 M9 16h4'
 export function hud(game: ShiftGame) {
   const root = document.querySelector('main')!,
     dialog = document.querySelector('dialog')!,
@@ -38,7 +40,7 @@ export function hud(game: ShiftGame) {
   }
   const button = (id: string, label = t(id), style = '') =>
     `<button type="button" data-id="${id}" class="${style}" aria-label="${t(id)}" title="${t(id)}">${label}</button>`
-  root.innerHTML = `<header></header><section id="stick"><i></i></section><i id="aim"></i><aside></aside><section id="tutorial" hidden></section><div id="warning"></div>`
+  root.innerHTML = `<header></header><div id="safety-stop-banner" hidden></div><div id="shot-judge-pill" role="status" hidden></div><section id="stick"><i></i></section><i id="aim"></i><div id="v04-carry-bar"></div><aside></aside><section id="tutorial" hidden></section><div id="warning"></div>`
   const rotate = document.createElement('section')
   document.body.append(root.querySelector('#warning')!)
   rotate.id = 'rotate'
@@ -128,7 +130,29 @@ export function hud(game: ShiftGame) {
       `<div class="result"><div><h2>${h.ended ? t('ended') : t('truck') + ' ' + number()}</h2>
       ${r ? `<b>${r.score}</b> / 100<br>${t('total')}` : ''}</div>
       <dl>${metrics.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></div>
-      ${r?.feedback[s.language].map((x) => '<p>' + x + '</p>').join('') ?? ''}
+      ${(() => {
+        const v4 = game.v04?.settlement
+        if (!v4) return r?.feedback[s.language].map((x) => '<p>' + x + '</p>').join('') ?? ''
+        const cats: Array<[string, number, number]> = [
+          ['cat_exterior_seal', v4.breakdown.exterior_seal, 15],
+          ['cat_original_photos', v4.breakdown.original_photos, 25],
+          ['cat_causal_link', v4.breakdown.causal_link, 10],
+          ['cat_tally', v4.breakdown.tally, 10],
+          ['cat_carton_handling', v4.breakdown.carton_handling, 15],
+          ['cat_pod', v4.breakdown.pod, 10],
+          ['cat_eir', v4.breakdown.eir, 10],
+          ['cat_reporting', v4.breakdown.reporting, 5],
+        ]
+        const score = (n: number) => String(Math.round(n * 10) / 10)
+        // Findings first. The standing disclaimer closes the list as a note.
+        const note = (c: { id: string }) => Number(c.id === 'spatial_disclaimer')
+        const cards = [...v4.debriefCards].sort((a, b) => note(a) - note(b))
+        return `<section class="v04-settlement">
+          <h3><span>${t('v04_score_title')}</span><strong>${score(v4.score)} <small>/ 100</small></strong></h3>
+          <div class="v04-score-grid">${cats.map(([k, val, max]) => `<div class="${val < max / 2 ? 'low' : ''}"><span>${t(k)}</span><b>${score(val)} <small>/ ${max}</small></b><i aria-hidden="true" style="--fill:${val / max}"></i></div>`).join('')}</div>
+          <div class="v04-debrief-cards">${cards.map((c) => `<p class="debrief-${c.id}">${c[s.language]}</p>`).join('')}</div>
+        </section>`
+      })()}
       ${s.tutorial ? '<p>' + t('practice') + '</p>' : ''}
       <footer>${button('album')}${button('card')}${h.ended ? button('start', t('start'), 'primary') : button('release', t('release'), 'primary') + button('review') + button('end')}</footer><small>Gary Chen</small>`,
       true,
@@ -193,6 +217,12 @@ export function hud(game: ShiftGame) {
     img.src = photoUrl = URL.createObjectURL(blob)
     img.hidden = false
   }
+  function openEir() {
+    modal('eir', '<section id="eir-workbench"></section>')
+    renderEirWorkbench(dialog.querySelector('#eir-workbench')!, game, t, () => {
+      update()
+    })
+  }
   async function album() {
     modal('album', '<h2>' + t('album') + '</h2><section id="album"></section>')
     await photoAlbum(dialog.querySelector('#album')!, game, t, urls)
@@ -234,6 +264,15 @@ export function hud(game: ShiftGame) {
       void album()
       return
     }
+    if (id === 'eir') {
+      openEir()
+      return
+    }
+    if (id === 'safety-confirm') {
+      game.v04?.confirmSafetyStop()
+      update()
+      return
+    }
     if (id === 'card') return card()
     if (id === 'restartTutorial') return restart()
     if (id === 'skip') return skip()
@@ -270,9 +309,18 @@ export function hud(game: ShiftGame) {
       return
     }
     if (id === 'release') {
+      const rel = game.v04?.checkRelease()
+      if (rel?.hardBlocked) {
+        modal(
+          'safety',
+          `<h2>${t('release_blocked_title')}</h2>${releaseMessages(rel.blockReasons, t).map((m) => '<p>' + m + '</p>').join('')}<footer>${button('back')}${button('eir', t('eir'), 'primary')}</footer>`,
+        )
+        return
+      }
+      const warnHtml = rel && !rel.eirComplete ? `<p class="eir-warn-text">${t('release_eir_warn')}</p>` : ''
       modal(
         'safety',
-        `<h2>${t('safety')}</h2><footer>${button('back')}${button('safe', t('release'), 'primary')}</footer>`,
+        `<h2>${t('safety')}</h2>${warnHtml}<footer>${button('back')}${button('eir')}${button('safe', t('release'), 'primary')}</footer>`,
       )
       return
     }
@@ -288,6 +336,13 @@ export function hud(game: ShiftGame) {
     }
     if (game.paused) return
     if (id === 'camera' && !game.moving) {
+      if (game.v04?.heldCartonId) {
+        toast.textContent = t('carry_no_camera')
+        toast.className = 'show'
+        clearTimeout(timer)
+        timer = window.setTimeout(() => (toast.className = ''), 1650)
+        return
+      }
       const p = game.triggerCapture()
       toast.textContent =
         t(p.delta ? 'saved' : p.hits.length ? 'repeat' : 'miss') + ' · ' + p.hits.map(t).join(' / ')
@@ -362,7 +417,7 @@ export function hud(game: ShiftGame) {
               } as Record<string, string>
             )[next(s)]
     root.querySelector('header')!.innerHTML =
-      `<div><strong>BEYOND THE DOCK</strong> / ${t('truck')} ${number()} · ${t(game.moving ? game.life.phase : s.stage)}<p>${t(hint || 'waiting')}</p></div><section class="tools"><span class="pill" title="${t('streak')}" aria-label="${t('streak')} ${game.shift.streak}">${icon('streak')}<b>${game.shift.streak}</b></span>${button('album', icon('album'))}${button(game.audio.stats.muted ? 'unmute' : 'mute', icon(game.audio.stats.muted ? 'unmute' : 'mute'))}${button('language')}</section>`
+      `<div><strong>BEYOND THE DOCK</strong> / ${t('truck')} ${number()} · ${t(game.moving ? game.life.phase : s.stage)}<p>${t(hint || 'waiting')}</p></div><section class="tools"><span class="pill" title="${t('streak')}" aria-label="${t('streak')} ${game.shift.streak}">${icon('streak')}<b>${game.shift.streak}</b></span>${button('eir', icon('eir'))}${button('album', icon('album'))}${button(game.audio.stats.muted ? 'unmute' : 'mute', icon(game.audio.stats.muted ? 'unmute' : 'mute'))}${button('language')}</section>`
     root.querySelector('aside')!.innerHTML =
       button('interact', t('interact'), 'primary') +
       '<nav>' +
@@ -385,10 +440,85 @@ export function hud(game: ShiftGame) {
     else if (mode === 'summary' || game.preview) close()
     pause()
   })
+  // v0.4 Carry controls: 0.4s hold-to-grab ring, place, suspected mark
+  const carryBar = root.querySelector<HTMLElement>('#v04-carry-bar')!
+  let holdTimer = 0
+  let holdTargetId: string | null = null
+  const marks: Array<'suspected_wet' | 'suspected_crushed' | 'needs_check' | undefined> = ['suspected_wet', 'suspected_crushed', 'needs_check', undefined]
+  function showToast(msg: string) {
+    toast.textContent = msg
+    toast.className = 'show'
+    clearTimeout(timer)
+    timer = window.setTimeout(() => (toast.className = ''), 1850)
+  }
+  function paintCarryBar() {
+    const v04 = game.v04
+    if (!v04 || game.moving || game.preview) {
+      carryBar.innerHTML = ''
+      return
+    }
+    const held = v04.heldCartonId
+    const target = v04.targetedCartonId
+    if (held) {
+      const valid = v04.preview?.valid ?? false
+      carryBar.innerHTML = `<span class="carry-badge">${t('carrying_badge')} · ${held}</span>
+        <button type="button" id="place-carton-btn" class="${valid ? 'valid' : 'blocked'}">${icon(valid ? 'check' : 'close')}${valid ? t('place_carton') : t('place_blocked')}</button>`
+      carryBar.querySelector<HTMLButtonElement>('#place-carton-btn')!.onclick = () => {
+        const res = v04.placeCarton()
+        if (!res.ok) showToast(t('place_blocked'))
+        else if (res.inHold) showToast(t('placed_hold'))
+        else if (res.inAccepted) showToast(t('placed_accepted'))
+        else showToast(t('placed_staged'))
+        paintCarryBar()
+      }
+      return
+    }
+    if (target) {
+      const rec = v04.log.cartons.find((c) => c.cartonId === target)
+      carryBar.innerHTML = `<button type="button" id="hold-grab-btn" class="hold-btn" aria-label="${t('hold_grab')}">
+          <svg viewBox="0 0 36 36" aria-hidden="true"><circle class="ring-bg" cx="18" cy="18" r="15"/><circle class="ring-fill" cx="18" cy="18" r="15"/></svg>
+          <span>${t('hold_grab')} · ${target}</span>
+        </button>
+        <button type="button" id="mark-carton-btn" class="mark-btn ${rec?.playerMark ? 'marked' : ''}">${t('mark_carton')}${rec?.playerMark ? ' · ' + t('mark_' + rec.playerMark) : ''}</button>`
+      const grabBtn = carryBar.querySelector<HTMLButtonElement>('#hold-grab-btn')!
+      const cancelHold = () => {
+        clearTimeout(holdTimer)
+        holdTimer = 0
+        holdTargetId = null
+        grabBtn.classList.remove('holding')
+      }
+      grabBtn.onpointerdown = () => {
+        cancelHold()
+        holdTargetId = target
+        grabBtn.classList.add('holding')
+        holdTimer = window.setTimeout(() => {
+          grabBtn.classList.remove('holding')
+          if (!holdTargetId) return
+          const res = v04.grabCarton(holdTargetId)
+          if (!res.ok) {
+            showToast(res.reason === 'heavy' ? t('grab_heavy') : t('grab_unstable'))
+          }
+          paintCarryBar()
+        }, 400)
+      }
+      grabBtn.onpointerup = grabBtn.onpointercancel = grabBtn.onpointerleave = cancelHold
+      carryBar.querySelector<HTMLButtonElement>('#mark-carton-btn')!.onclick = () => {
+        const curIdx = marks.indexOf(rec?.playerMark)
+        const nextMark = marks[(curIdx + 1) % marks.length]
+        v04.markCarton(target, nextMark)
+        paintCarryBar()
+      }
+    } else {
+      carryBar.innerHTML = ''
+    }
+  }
   const guide = root.querySelector<HTMLElement>('#tutorial')!
   const start = game.world.camera.position.clone()
   const facing = game.world.camera.quaternion.clone()
   let guideKey = ''
+  const shotPill = root.querySelector<HTMLElement>('#shot-judge-pill')!
+  let shownShot: typeof game.v04.lastShot,
+    shotUntil = 0
   function update() {
     const tutorial = game.tutorial
     if (
@@ -430,9 +560,35 @@ export function hud(game: ShiftGame) {
       el.textContent = label
       el.setAttribute('aria-label', label)
     }
+    // Safety-stop banner & carry bar sync
+    const safetyBanner = root.querySelector<HTMLElement>('#safety-stop-banner')!
+    if (game.v04?.safetyStopActive && !game.preview) {
+      safetyBanner.hidden = false
+      const html = `<strong>${t('safety_stop_title')}</strong><span>${t('safety_stop_body')}</span>${button('safety-confirm', t('safety_stop_confirm'), 'primary')}`
+      if (safetyBanner.innerHTML !== html) safetyBanner.innerHTML = html
+    } else {
+      safetyBanner.hidden = true
+    }
+    // Each shot is judged once on screen, then the pill clears the view again.
+    const shot = game.v04?.lastShot
+    if (shot !== shownShot) {
+      shownShot = shot
+      shotUntil = performance.now() + 4500
+    }
+    shotPill.hidden = !shot || performance.now() > shotUntil || !!game.preview || game.moving
+    if (shot && !shotPill.hidden) {
+      const reason = game.state.language === 'zh-TW' ? shot.reasonZh : shot.reasonEn
+      shotPill.className = shot.valid ? 'valid' : 'invalid'
+      if (shotPill.textContent !== reason) shotPill.textContent = reason
+    }
+    const carryKey = [game.v04?.heldCartonId ?? '', game.v04?.targetedCartonId ?? '', String(game.v04?.preview?.valid ?? ''), game.state.language].join('|')
+    if (carryBar.dataset.key !== carryKey) {
+      carryBar.dataset.key = carryKey
+      paintCarryBar()
+    }
     const warning = document.querySelector('#warning')!
     if (game.warning && warning.textContent !== t('storage')) warning.textContent = t('storage')
   }
   update()
-  return { update, close, restart, skip, settings, audioSettings, album, card }
+  return { update, close, restart, skip, settings, audioSettings, album, card, openEir, debrief }
 }

@@ -6,6 +6,7 @@ export class FirstPerson {
   axis = { x: 0, y: 0 }
   obstacles?: () => CollisionProxy[]
   disabled = false
+  speedMultiplier = 1
   private release = () => {}
   private target?: T.Vector3
   private aim = new T.Quaternion()
@@ -84,7 +85,7 @@ export class FirstPerson {
     if (this.obstacles && !this.target) {
       const u = x + this.axis.x,
         v = y + this.axis.y,
-        speed = (dt * 2.35) / Math.max(1, Math.hypot(u, v))
+        speed = (dt * 2.35 * this.speedMultiplier) / Math.max(1, Math.hypot(u, v))
       if (!u && !v) return
       const yaw = this.camera.rotation.y,
         a = Math.cos(yaw),

@@ -377,7 +377,7 @@ describe('v0.4 scoring', () => {
     expect(scoreV04Truck(input).debriefCards.map(c => c.id)).not.toContain('release_without_eir')
 
     for (const outcome of ['unavailable', 'refused'] as const) {
-      const details = { reason: 'Signature could not be obtained', supervisorNotified: true,
+      const details = { reason: 'Signature could not be obtained', unavailableTime: '2027-01-01 15:30 UTC+8', supervisorNotified: true,
         substituteEvidenceIds: [photo], validPhotoIds: [photo] }
       const scored = (over: object) => {
         input.log.eir = requestDriverConfirmation(doc, outcome, { ...details, ...over })
@@ -434,5 +434,108 @@ describe('v0.4 scoring', () => {
     expect(undamaged.map(c => c.id)).not.toContain('release_without_eir')
     // Dashes only: tests/i18n-redlines.test.ts scans all sources for simplified forms.
     expect(JSON.stringify([cards, EIR_PRESET_PHRASES])).not.toMatch(/[\u2013\u2014]/)
+  })
+})
+
+describe('v0.4 Phase 2 spec decisions', () => {
+  it('Decision 1: driver unavailable requires reason, time, supervisor notice and valid substitute photos for zero deduction', () => {
+    const truck = generateV04Truck({ shiftId: 'dec', truckIndex: 1, seed: 3, fixture: ['roof_perforation'] })
+    const log = createEmptyV04EventLog(truck)
+    const dmg = log.containerDamages[0]!
+    const photo = {
+      shiftId: log.shiftId, truckIndex: log.truckIndex, truckId: log.truckId, seed: log.seed,
+      generatorVersion: log.generatorVersion, recordedAt: '2027-01-01T08:00:00.000Z', simTime: 10, sequence: 5,
+      photoId: log.shiftId + '-' + log.truckIndex + '-p1',
+      storageKey: log.shiftId + '/' + log.truckIndex + '/photo/' + log.shiftId + '-' + log.truckIndex + '-p1',
+      kind: 'container_damage_detail' as const, palletIds: [], cartonIds: [], containerDamageIds: [dmg.containerDamageId],
+      stage: 'pre_door' as const, incidentIds: [], evidenceTargetIds: [dmg.containerDamageId], originalState: true,
+    }
+    log.evidence.push(photo)
+    log.eir = addEirNotation(log.eir, {
+      location: 'roof', zone: dmg.zone, heightBand: dmg.heightBand, damageType: 'puncture_or_rust_through',
+      observation: 'Roof hole noted.', containerDamageId: dmg.containerDamageId, photoIds: [photo.photoId],
+    }, log)
+
+    // Missing unavailableTime => loses confirmation 2 points
+    log.eir = requestDriverConfirmation(log.eir, 'unavailable', {
+      reason: 'Driver left gate before inspection',
+      supervisorNotified: true,
+      substituteEvidenceIds: [photo.photoId],
+      validPhotoIds: [photo.photoId],
+    })
+    const missingTime = scoreV04Truck({
+      log, incident: truck.incident, exteriorInspectedBeforeOpening: true, sealChecked: true,
+      talliedPalletIds: Array.from({ length: truck.incident.count }, (_, i) => 'P' + String(i + 1).padStart(2, '0')),
+      pod: { type: 'clean', record: { exceptions: [] } },
+    })
+    expect(missingTime.breakdown.eir).toBe(8)
+
+    // With unavailableTime => full 10/10 EIR (zero deduction)
+    log.eir = requestDriverConfirmation(log.eir, 'unavailable', {
+      reason: 'Driver left gate before inspection',
+      unavailableTime: '2027-01-01 15:40 UTC+8',
+      supervisorNotified: true,
+      substituteEvidenceIds: [photo.photoId],
+      validPhotoIds: [photo.photoId],
+    })
+    const complete = scoreV04Truck({
+      log, incident: truck.incident, exteriorInspectedBeforeOpening: true, sealChecked: true,
+      talliedPalletIds: Array.from({ length: truck.incident.count }, (_, i) => 'P' + String(i + 1).padStart(2, '0')),
+      pod: { type: 'clean', record: { exceptions: [] } },
+    })
+    expect(complete.breakdown.eir).toBe(10)
+  })
+
+  it('Decision 2: EIR timely 1 point depends only on pre-release notation, not driver confirmation (pending loses only 2 pts)', () => {
+    const truck = generateV04Truck({ shiftId: 'dec2', truckIndex: 1, seed: 3, fixture: ['roof_perforation'] })
+    const log = createEmptyV04EventLog(truck)
+    const dmg = log.containerDamages[0]!
+    const photo = {
+      shiftId: log.shiftId, truckIndex: log.truckIndex, truckId: log.truckId, seed: log.seed,
+      generatorVersion: log.generatorVersion, recordedAt: '2027-01-01T08:00:00.000Z', simTime: 10, sequence: 5,
+      photoId: log.shiftId + '-' + log.truckIndex + '-p1',
+      storageKey: log.shiftId + '/' + log.truckIndex + '/photo/' + log.shiftId + '-' + log.truckIndex + '-p1',
+      kind: 'container_damage_detail' as const, palletIds: [], cartonIds: [], containerDamageIds: [dmg.containerDamageId],
+      stage: 'pre_door' as const, incidentIds: [], evidenceTargetIds: [dmg.containerDamageId], originalState: true,
+    }
+    log.evidence.push(photo)
+    log.eir = addEirNotation(log.eir, {
+      location: 'roof', zone: dmg.zone, heightBand: dmg.heightBand, damageType: 'puncture_or_rust_through',
+      observation: 'Roof hole noted before release.', containerDamageId: dmg.containerDamageId, photoIds: [photo.photoId],
+    }, log)
+    // Driver confirmation remains pending, notation was recordedBeforeRelease = true
+    const report = scoreV04Truck({
+      log, incident: truck.incident, exteriorInspectedBeforeOpening: true, sealChecked: true,
+      talliedPalletIds: Array.from({ length: truck.incident.count }, (_, i) => 'P' + String(i + 1).padStart(2, '0')),
+      pod: { type: 'clean', record: { exceptions: [] } },
+    })
+    // 3 (loc) + 2 (type) + 2 (photo) + 0 (pending confirm) + 1 (timely pre-release) = 8
+    expect(report.breakdown.eir).toBe(8)
+  })
+
+  it('Decision 3: coincidental water damage settlement explains why it was judged unrelated', () => {
+    const truck = generateV04Truck({ shiftId: 'dec3', truckIndex: 1, seed: 3, fixture: ['roof_perforation', 'water_ingress'] })
+    const log = createEmptyV04EventLog(truck)
+    // Force an unrelated coincident wet carton + roof hole link to test the settlement explanation directly
+    const wetCarton = log.cartons.find(c => c.appearance === 'wet') ?? log.cartons[0]!
+    wetCarton.appearance = 'wet'
+    log.incidentLinks.push({
+      shiftId: log.shiftId, truckIndex: log.truckIndex, truckId: log.truckId, seed: log.seed,
+      generatorVersion: log.generatorVersion, recordedAt: '2027-01-01T08:00:00.000Z', simTime: 0, sequence: 99,
+      incidentId: log.shiftId + '-' + log.truckIndex + '-i99',
+      containerDamageId: log.containerDamages[0]?.containerDamageId ?? null,
+      localPosition: { x: 0, y: 1, z: 0 }, damageDirection: [0, -1, 0],
+      affectedPalletIds: [wetCarton.palletId], affectedCartonIds: [wetCarton.cartonId],
+      evidenceTargetIds: [wetCarton.cartonId], relationshipType: 'unrelated_coincident', confidence: 'insufficient',
+    })
+    const report = scoreV04Truck({
+      log, incident: truck.incident, exteriorInspectedBeforeOpening: true, sealChecked: true,
+      talliedPalletIds: Array.from({ length: truck.incident.count }, (_, i) => 'P' + String(i + 1).padStart(2, '0')),
+      pod: { type: 'clean', record: { exceptions: [] } },
+    })
+    const card = report.debriefCards.find(c => c.id === 'coincidental_water_unrelated')
+    expect(card).toBeDefined()
+    expect(card!['zh-TW']).toContain('不吻合')
+    expect(card!.en).toContain('does not match')
   })
 })
