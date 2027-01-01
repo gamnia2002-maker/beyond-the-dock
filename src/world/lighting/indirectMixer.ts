@@ -34,9 +34,9 @@ export const LIGHTING_PRESETS: Record<LightingPreset, {
     fogColor: 0xb8c4cd, fogDensity: 0.015, skyTop: 0x869caf, skyBottom: 0xdce2e5, bloomStrength: 0.09,
   },
   night: {
-    weights: { sky: 0.08, sun: 0, bayLights: 1, inspectionLights: 1, bufferLights: 1 },
-    sunIntensity: 0, sunColor: 0xb6ceff, hemiIntensity: 0.18, exposure: 1.1,
-    fogColor: 0x172438, fogDensity: 0.012, skyTop: 0x081325, skyBottom: 0x304360, bloomStrength: 0.18,
+    weights: { sky: 0.015, sun: 0, bayLights: 1, inspectionLights: 1, bufferLights: 1 },
+    sunIntensity: 0, sunColor: 0xb6ceff, hemiIntensity: 0.035, exposure: 0.62,
+    fogColor: 0x070d18, fogDensity: 0.02, skyTop: 0x02060f, skyBottom: 0x0a1628, bloomStrength: 0.18,
   },
 }
 

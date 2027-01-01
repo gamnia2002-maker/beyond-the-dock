@@ -224,4 +224,15 @@ The hook also provides getState, loadScenario, setLanguage, setQuality, navigate
 * **Tests.** New `tests/joystick-mobile.e2e.spec.mjs` (8 tests, hasTouch, isMobile, 844x390, CDP touch sequences): nothing covers the stick, joystick plus camera button released in either order, look finger independence, touchcancel, sliding onto the top-right UI, second finger on the stick, hide/blur/pagehide, and a swallowed release recovered by the next touch. New `tests/joystick-reset.test.ts` (5 unit tests).
 * **Results.** Vitest 95/95. Playwright 33/33 (previous 25 plus 8 joystick). `npm run build` and `npm run build:lab` pass.
 * **Usage.** Claude Code Opus 5.6 high, resumed session `0bc6a69b-f2d2-42ce-aa4b-a63f39d41ef7`, 17:30 to 17:32 UTC+8: 5h 16% to 18%, stopped at the 18% Phase 3 hard stop mid-implementation after writing the E2E file and starting the rewrite. The remaining joystick wiring, the reused identifier recovery and the unit tests were finished by hand. Codex not used (0).
-* **Deferred.** Night readability, container wall streaks (shot 07) and the cropped ACCEPTED GOODS sign (shot 02) are not started. Before shots are saved in `v04-p3-verify/shots/before/`.
+* **Deferred at that point.** Night readability, container wall streaks (shot 07) and the cropped ACCEPTED GOODS sign (shot 02) were addressed in the next round. Before shots are saved in `v04-p3-verify/shots/before/`.
+
+## Phase 3 follow-up: night, container walls, accepted goods sign and opening cartons
+
+All code and test changes in this round were hand-written, as permitted by 夥計. Codex was not used this round (0 tokens); Claude Code was not used (0).
+
+* **Night.** Night sky, fog and ambient light are darker blue, while high-bay and local lights remain active. Base night exposure is 0.62. Auto exposure can only dim the night scene. Day and overcast presets are unchanged.
+* **Container wall streaks (07).** Exterior steel corrugation and exterior container stencils leaked into the interior at grazing angles along thin corrugation edges. The stencil material's negative polygon offset increased the white leakage. Dedicated exterior materials discard these exterior shell fragments when the camera is inside the container, while retaining the exterior view and other printed labels.
+* **ACCEPTED GOODS (02).** Lowered the hanging sign in `src/world/models/factory-campus.ts` from y 3.5 to y 2.72 so the panorama camera shows the whole sign.
+* **Opening cartons.** `buildCartonSpecs` in `src/gameplay/v04Session.ts` placed interactive cartons on the dock at initialization, and the carton layer showed them immediately. Interactive cartons still on a pallet now remain hidden, with their physics bodies disabled and no raycast targeting, until that pallet is unloaded. Carried, staged and isolated cartons remain visible. Changing trucks disposes the previous physics world and reconfigures the pooled meshes for the new truck.
+* **Status.** Verified locally on `feat/v0.4-industrial`. Not pushed, no PR, not merged, not deployed.
+* **Results.** Vitest 97/97. Playwright 34/34, including new `tests/v04-opening-cartons.e2e.spec.mjs` for a fresh game and the next truck. `npm run build` passed. Not tested on a physical iPhone. Hidden cartons still reserve their logical positions in manual placement checks.

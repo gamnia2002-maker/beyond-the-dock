@@ -70,15 +70,18 @@ export class ShiftGame extends GameController {
       this.world.travel(this.life.phase, this.life.elapsed)
     }
     this.v04 = new V04Session(this.shift.id, this.shift.index, this.state, saved?.v04)
-    this.world.v04Cartons.configure(this.v04.log.cartons, this.v04.physics)
+    this.world.v04Cartons.configure(this.v04.log.cartons, this.v04.physics, this.unloadedPallets())
     this.view.obstacles = () => proxies(this.state, this.moving)
     void this.initV04Physics()
     this.notify()
     void this.archive.checkQuota()
   }
+  private unloadedPallets() {
+    return new Set(this.state.pallets.filter((p) => p.unloaded).map((p) => p.id))
+  }
   async initV04Physics(simulateFailure = typeof location !== 'undefined' && new URLSearchParams(location.search).get('physics') === 'fail') {
     const mode = await this.v04.initPhysics(simulateFailure)
-    this.world.v04Cartons.configure(this.v04.log.cartons, this.v04.physics)
+    this.world.v04Cartons.configure(this.v04.log.cartons, this.v04.physics, this.unloadedPallets())
     this.notify()
     return mode
   }
@@ -241,7 +244,7 @@ export class ShiftGame extends GameController {
     this.mount()
     if (this.v04) {
       this.v04.resetForTruck(this.shift.id, this.shift.index, this.state)
-      this.world.v04Cartons.configure(this.v04.log.cartons, this.v04.physics)
+      this.world.v04Cartons.configure(this.v04.log.cartons, this.v04.physics, this.unloadedPallets())
       void this.initV04Physics()
     }
     this.notify()
@@ -294,7 +297,7 @@ export class ShiftGame extends GameController {
       this.view.speedMultiplier = this.v04.carrySpeedMultiplier
       this.v04.step(this.paused ? 0 : dt, this.world.camera)
       this.v04.targetedCartonId = this.world.v04Cartons.pickCarton(this.world.camera)?.cartonId ?? null
-      this.world.v04Cartons.sync(this.v04.log.cartons, this.v04.physics, this.v04.preview, this.v04.heldCartonId)
+      this.world.v04Cartons.sync(this.v04.log.cartons, this.v04.physics, this.v04.preview, this.v04.heldCartonId, this.unloadedPallets())
     }
     super.frame(this.paused ? 0 : dt)
   }

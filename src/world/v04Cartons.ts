@@ -103,7 +103,14 @@ export class V04CartonLayer {
     this.root.add(border)
   }
 
-  configure(records: CartonRecord[], physics: CartonPhysics | null) {
+  /** A carton still on its pallet stays hidden until that pallet is unloaded onto the dock. */
+  private shown(rec: CartonRecord, unloaded: ReadonlySet<string> | null) {
+    if (!unloaded) return true
+    if (rec.current.state !== 'on_pallet') return true
+    return unloaded.has(rec.palletId)
+  }
+
+  configure(records: CartonRecord[], physics: CartonPhysics | null, unloaded: ReadonlySet<string> | null = null) {
     const count = Math.min(MAX_CARTONS, records.length)
     this.visibleCount = count
     this.activeIds = records.slice(0, count).map((r) => r.cartonId)
@@ -119,7 +126,9 @@ export class V04CartonLayer {
       }
       const rec = records[i]!
       const p = byId.get(rec.cartonId)
-      m.visible = true
+      const show = this.shown(rec, unloaded)
+      m.visible = show
+      physics?.setCartonEnabled(rec.cartonId, show)
       m.userData.cartonId = rec.cartonId
       m.material = this.mats[rec.appearance] ?? this.mats.normal
       const [sx, sy, sz] = p ? p.size : [0.46, 0.36, 0.38]
@@ -133,7 +142,7 @@ export class V04CartonLayer {
     }
   }
 
-  sync(records: CartonRecord[], physics: CartonPhysics | null, preview: PlacementPreview | null, heldId: string | null) {
+  sync(records: CartonRecord[], physics: CartonPhysics | null, preview: PlacementPreview | null, heldId: string | null, unloaded: ReadonlySet<string> | null = null) {
     if (!physics) {
       this.previewMesh.visible = false
       return
@@ -148,6 +157,9 @@ export class V04CartonLayer {
       const rec = recById.get(id)
       const m = this.meshes[i]!
       if (!p || !rec) continue
+      const show = this.shown(rec, unloaded)
+      m.visible = show
+      physics.setCartonEnabled(id, show)
       m.position.set(p.position.x, p.position.y, p.position.z)
       this.marks[i]!.visible = !!rec.playerMark
     }
@@ -165,8 +177,17 @@ export class V04CartonLayer {
     }
   }
 
+  visibleCartons() {
+    return this.meshes.slice(0, this.visibleCount).filter((m) => m.visible).map((m) => ({
+      cartonId: m.userData.cartonId as string,
+      x: m.position.x,
+      y: m.position.y,
+      z: m.position.z,
+    }))
+  }
+
   pickCarton(camera: T.PerspectiveCamera, maxDistance = 3.4): { cartonId: string; distance: number } | null {
-    const active = this.meshes.slice(0, this.visibleCount)
+    const active = this.meshes.slice(0, this.visibleCount).filter((m) => m.visible)
     if (!active.length) return null
     this.raycaster.setFromCamera(new T.Vector2(0, 0), camera)
     this.raycaster.far = maxDistance

@@ -52,6 +52,7 @@ export class ResourcePool {
     const base = new T.Color(hull)
     const color = this.lib.steel.color.setHex(c?.color ?? hull)
     color.setRGB(color.r / base.r, color.g / base.g, color.b / base.b)
+    this.lib.exteriorSteel.color.copy(color)
     this.slots.forEach(({ dry, wet }, i) => {
       const p = s.pallets[i],
         load = p?.wet ? wet : dry

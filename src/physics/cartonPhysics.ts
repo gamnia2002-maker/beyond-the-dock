@@ -175,6 +175,13 @@ export class CartonPhysics {
   get carrySpeedMultiplier() { return this.held ? 0.65 : 1 }
   get dropCount() { return this.events.length }
   getCartons() { return structuredClone(this.cartons) }
+
+  /** Hidden cartons must not block the player. Disabling the body removes its colliders from queries and contacts. */
+  setCartonEnabled(cartonId: string, enabled: boolean) {
+    const body = this.bodies.get(cartonId)
+    if (!body || body.isEnabled() === enabled) return
+    body.setEnabled(enabled)
+  }
   private obstacles(): (Box | CartonState)[] { return [...this.solids, ...this.cartons.filter(c => c !== this.held)] }
 
   grab(cartonId: string): GrabResult {

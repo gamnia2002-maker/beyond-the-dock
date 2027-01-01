@@ -5,6 +5,38 @@ import path from 'node:path'
 const SHOTS_DIR = path.resolve('v04-p3-verify/shots')
 fs.mkdirSync(SHOTS_DIR, { recursive: true })
 
+async function screenshotStats(page, file) {
+  const data = fs.readFileSync(file).toString('base64')
+  return page.evaluate(async (data) => {
+    const img = new Image()
+    img.src = 'data:image/png;base64,' + data
+    await img.decode()
+    const c = document.createElement('canvas')
+    c.width = img.width
+    c.height = img.height
+    const ctx = c.getContext('2d')
+    ctx.drawImage(img, 0, 0)
+    const { data: px } = ctx.getImageData(0, 0, c.width, c.height)
+    let red = 0, streaks = 0, total = 0
+    for (let y = 0; y < c.height; y++) {
+      for (let x = 0; x < c.width; x++) {
+        const i = (y * c.width + x) * 4
+        const r = px[i], g = px[i + 1], b = px[i + 2]
+        const lum = (r + g + b) / 3
+        total += r * 0.2126 + g * 0.7152 + b * 0.0722
+        const fx = x / c.width, fy = y / c.height
+        if (fy >= 0.15 && fy < 0.40 && ((fx >= 0.14 && fx < 0.43) || (fx >= 0.64 && fx < 0.96)) && x >= 2 && x < c.width - 2) {
+          if (r > g + 6 && r > b + 6 && r > 28) red++
+          const left = (px[i - 8] + px[i - 7] + px[i - 6]) / 3
+          const right = (px[i + 8] + px[i + 7] + px[i + 6]) / 3
+          if (lum - (left + right) / 2 > 18) streaks++
+        }
+      }
+    }
+    return { red, streaks, mean: total / (c.width * c.height) }
+  }, data)
+}
+
 for (const cfg of [
   { name: 'iphone', viewport: { width: 844, height: 390 }, suffix: 'iphone-844x390' },
   { name: 'desktop', viewport: { width: 1440, height: 900 }, suffix: 'desktop-1440x900' },
@@ -96,6 +128,11 @@ for (const cfg of [
       })
       await page.waitForTimeout(150)
       await page.screenshot({ path: path.join(SHOTS_DIR, `07-in-container-anomaly-${cfg.suffix}.png`) })
+      if (cfg.name === 'desktop') {
+        const walls = await screenshotStats(page, path.join(SHOTS_DIR, '07-in-container-anomaly-' + cfg.suffix + '.png'))
+        expect(walls.red).toBeLessThan(100)
+        expect(walls.streaks).toBeLessThan(400)
+      }
 
       // 08: Carrying a carton
       const targetCarton = await page.evaluate(() => {
@@ -158,6 +195,9 @@ for (const cfg of [
       expect(await page.evaluate(() => window.__dockDebug.getLightingPreset())).toBe('night')
       await page.waitForTimeout(150)
       await page.screenshot({ path: path.join(SHOTS_DIR, `12-night-lighting-${cfg.suffix}.png`) })
+      const dayStats = await screenshotStats(page, path.join(SHOTS_DIR, '02-factory-panorama-' + cfg.suffix + '.png'))
+      const nightStats = await screenshotStats(page, path.join(SHOTS_DIR, '12-night-lighting-' + cfg.suffix + '.png'))
+      expect(nightStats.mean).toBeLessThan(dayStats.mean * 0.55)
 
       // 03: Truck reversing into position (daylight)
       await page.evaluate(() => {

@@ -143,6 +143,7 @@ export function renderer(canvas: HTMLCanvasElement, camera: T.PerspectiveCamera)
       gl.toneMappingExposure = adaptive.getClampedExposure(
         scene.userData.luminance ?? 0.18,
         scene.userData.exposure ?? 1,
+        scene.userData.lightingPreset !== 'night',
       )
       gl.render(scene, camera)
     },

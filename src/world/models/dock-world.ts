@@ -35,7 +35,7 @@ function noise(seed: number) {
 function shell(scene: T.Scene, lib: Library, cfg: ScenarioConfig) {
   const g = group(scene),
     k = new Kit(),
-    { coat, steel, deck, iron, zinc, rubber, tread, print, rust } = lib,
+    { coat, exteriorSteel, deck, iron, zinc, rubber, tread, exteriorPrint, rust } = lib,
     [length] = cfg.dimensions,
     mid = -length / 2,
     floor: FaceUV = (_a, _s, p) => [p[0] / 2.35 + 0.5, p[2] / 2.4]
@@ -51,7 +51,7 @@ function shell(scene: T.Scene, lib: Library, cfg: ScenarioConfig) {
     const panel = (from: number, to: number, low: number, high: number, kit = k) => {
       const skin = wave(from, to, RIB, RIB_DEPTH)
       kit.add(
-        steel,
+        exteriorSteel,
         sheet(
           skin,
           low,
@@ -110,7 +110,7 @@ function shell(scene: T.Scene, lib: Library, cfg: ScenarioConfig) {
     // Stencils follow the corrugation instead of floating over it.
     const stencil = (key: string, t0: number, t1: number, y0: number, y1: number) =>
       k.add(
-        print,
+        exteriorPrint,
         sheet(
           wave(t0, t1, RIB, RIB_DEPTH),
           y0,
@@ -139,7 +139,7 @@ function shell(scene: T.Scene, lib: Library, cfg: ScenarioConfig) {
       for (const y of [2.742, -0.032]) k.box(iron, s * (1.18 - x), y, 0.09, 0.1, 0.034, 0.2, undefined, { r: 0.006 })
   const front = wave(-1.1, 1.1, RIB, RIB_DEPTH)
   k.add(
-    steel,
+    exteriorSteel,
     sheet(
       front,
       0,

@@ -52,10 +52,13 @@ export class AdaptiveQualityController {
     return this.active
   }
 
-  getClampedExposure(sceneLuminance: number, baseExposure: number): number {
+  getClampedExposure(sceneLuminance: number, baseExposure: number, allowLift = true): number {
     const luminance = Number.isFinite(sceneLuminance) ? Math.max(0.001, sceneLuminance) : 0.18
     const base = Number.isFinite(baseExposure) ? baseExposure : 1
-    const adjustment = Math.max(0.9, Math.min(1.1, (0.18 / luminance) ** 0.12))
-    return Math.max(0.82, Math.min(1.18, base * adjustment))
+    let adjustment = Math.max(0.9, Math.min(1.1, (0.18 / luminance) ** 0.12))
+    // Night must stay darker than day: auto exposure may dim it, never lift it.
+    if (!allowLift) adjustment = Math.min(1, adjustment)
+    const lo = allowLift ? 0.82 : 0.4
+    return Math.max(lo, Math.min(1.18, base * adjustment))
   }
 }

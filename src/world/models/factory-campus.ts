@@ -759,7 +759,7 @@ function signage({ lib, k, high, sheet: art }: Site) {
   board(k, 'hold', 2.5, [8.175, 2.95, 4.25], -quarter)
   board(k, 'walkway', 2.1, [8.175, 2.95, 10.35], -quarter)
   board(k, 'keep', 0.98, [8.175, 2.45, 12.05], -quarter)
-  board(high, 'accepted', 2, [-3.9, 3.5, 5.9], 0, true)
+  board(high, 'accepted', 2, [-3.9, 2.72, 5.9], 0, true)
   board(high, 'hold', 2, [3.9, 3.5, 5.9], 0, true)
 }
 

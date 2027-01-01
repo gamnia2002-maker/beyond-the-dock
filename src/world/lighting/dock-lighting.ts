@@ -160,6 +160,7 @@ export function hallLighting(
       for (const f of fixtures) f.material.emissiveIntensity = f.base * w[f.group]
       panel.color.copy(glow).multiplyScalar(0.7 * w.sky + 0.3 * w.sun)
       scene.userData.exposure = p.exposure
+      scene.userData.lightingPreset = preset
     },
     dispose: () => baked.forEach(({ map }) => map.dispose()),
   }
