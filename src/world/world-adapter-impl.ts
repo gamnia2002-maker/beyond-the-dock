@@ -113,6 +113,31 @@ export class DockWorld implements WorldAdapter {
       this.model.entities.get(id) ?? this.model.entities.get(id.replace(/Overview$/, '').replace(/^tag/, ''))
     )
   }
+  /** Top-centre of a pallet load, where a hand-carried carton is lifted from. */
+  palletAnchor(palletId: string) {
+    const i = this.pool.model.pallets.findIndex((_, k) => 'P' + String(k + 1).padStart(2, '0') === palletId)
+    const load = i >= 0 ? this.pool.model.pallets[i] : undefined
+    if (!load) return null
+    const v = load.getWorldPosition(new T.Vector3())
+    return { x: v.x, y: v.y + 1.25, z: v.z }
+  }
+  /** Pallet the camera is aimed at, if any, within maxDistance. */
+  pickPallet(camera: T.PerspectiveCamera, maxDistance = 4.5): string | null {
+    const ray = new T.Raycaster()
+    ray.setFromCamera(new T.Vector2(0, 0), camera)
+    ray.far = maxDistance
+    let best: { id: string; d: number } | null = null
+    this.pool.model.pallets.forEach((load, i) => {
+      if (!load.visible) return
+      // Pallet meshes are merged batches, so test the ray against the load's world bounds.
+      const box = new T.Box3().setFromObject(load)
+      const point = ray.ray.intersectBox(box, new T.Vector3())
+      if (!point && !box.containsPoint(ray.ray.origin)) return
+      const d = point ? point.distanceTo(ray.ray.origin) : 0
+      if (d <= maxDistance && (!best || d < best.d)) best = { id: 'P' + String(i + 1).padStart(2, '0'), d }
+    })
+    return best ? (best as { id: string }).id : null
+  }
   bounds(id: string) {
     const o = this.entity(id)
     if (o) return new T.Box3().setFromObject(o)

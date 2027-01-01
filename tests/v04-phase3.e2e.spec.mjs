@@ -45,6 +45,7 @@ for (const cfg of [
     test.use({ viewport: cfg.viewport, hasTouch: cfg.name === 'iphone' })
 
     test('factory dock, baked lighting, dust, EIR map live edit, night variant and 12 shots', async ({ page }) => {
+      if (cfg.name === 'desktop') test.setTimeout(600000) // 12 full-size captures under SwiftShader
       await page.goto('/?seed=77')
       await page.waitForFunction(() => Boolean(window.__dockDebug?.v04))
 

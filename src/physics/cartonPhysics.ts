@@ -184,13 +184,27 @@ export class CartonPhysics {
   }
   private obstacles(): (Box | CartonState)[] { return [...this.solids, ...this.cartons.filter(c => c !== this.held)] }
 
+  /** Move a carton that is still attached to its pallet to that pallet before it is carried away. */
+  placeCartonAt(cartonId: string, position: { x: number; y: number; z: number }) {
+    const c = this.cartons.find(b => b.cartonId === cartonId)
+    if (!c) return
+    c.position = { ...position }
+    c.velocity = { ...zero }
+    const body = this.bodies.get(cartonId)
+    if (!body) return
+    body.setEnabled(true)
+    body.setTranslation(c.position, true)
+    body.setLinvel(zero, true)
+  }
+
   grab(cartonId: string): GrabResult {
     if (!this.world || !this.R) return { ok: false, reason: 'fallback' }
     if (this.held) return { ok: false, reason: 'already_carrying' }
     const c = this.cartons.find(b => b.cartonId === cartonId)
     if (!c) return { ok: false, reason: 'not_found' }
     if (c.heavy) return { ok: false, reason: 'heavy' }
-    if (this.cartons.some(b => b !== c && overlaps(footprint(c), footprint(b)) &&
+    // Cartons still attached to a pallet are disabled and never rest on another carton.
+    if (this.cartons.some(b => b !== c && (this.bodies.get(b.cartonId)?.isEnabled() ?? true) && overlaps(footprint(c), footprint(b)) &&
       Math.abs(b.position.y - b.size[1] / 2 - top(c)) < 0.025)) {
       return { ok: false, reason: 'unstable_stack' }
     }

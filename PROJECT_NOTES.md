@@ -236,3 +236,13 @@ All code and test changes in this round were hand-written, as permitted by 夥�
 * **Opening cartons.** `buildCartonSpecs` in `src/gameplay/v04Session.ts` placed interactive cartons on the dock at initialization, and the carton layer showed them immediately. Interactive cartons still on a pallet now remain hidden, with their physics bodies disabled and no raycast targeting, until that pallet is unloaded. Carried, staged and isolated cartons remain visible. Changing trucks disposes the previous physics world and reconfigures the pooled meshes for the new truck.
 * **Status.** Verified locally on `feat/v0.4-industrial`. Not pushed, no PR, not merged, not deployed.
 * **Results.** Vitest 97/97. Playwright 34/34, including new `tests/v04-opening-cartons.e2e.spec.mjs` for a fresh game and the next truck. `npm run build` passed. Not tested on a physical iPhone. Hidden cartons still reserve their logical positions in manual placement checks.
+
+## Phase 3 follow-up: loose cartons after unloading
+
+All code and test changes in this round were hand-written. Codex and Claude Code were not used (usage 0).
+
+* **Cause.** The previous opening fix hid interactive cartons only until their pallet was unloaded. After unloading, `v04Cartons` revealed every carton still `on_pallet` as a separate mesh at the fixed dock layout from `buildCartonSpecs` (about x ±1.55 to 2.07, z 3.2 to 4.76), beside the pallet models that already draw their stacked cartons. Reproduced on `3d6c760`: 27 visible loose cartons after a full unload, all still `on_pallet`.
+* **Fix.** A carton stays hidden, with its body disabled, for as long as it is `on_pallet`, including after unloading. Aiming at an unloaded pallet targets a carton still stacked on it (preferring an abnormal hand-carryable carton). Grabbing moves that carton to the top of its pallet before carrying it. Carried, staged and isolated cartons stay visible where the player left them.
+* **Save.** Grab, place and mark did not write `btdk.shift.2`, so a reload lost the hand-moved carton. Those actions, plus hiding the page, now save. A saved v0.4 session is restored only when its log shift and truck match the saved truck.
+* **Cache.** The live lab `index.html` referenced the same asset hashes as a local build of `3d6c760`, so iOS cache was not the cause. GitHub Pages serves `index.html` with `max-age=600`. Ineffective cache meta tags from the interrupted work were dropped. The build writes `version.json` and reloads once if the loaded page's build id differs.
+* **Tests.** New `tests/v04-unload-loose-cartons.e2e.spec.mjs` covers iPhone 844x390 and desktop 1440x900: full unload, one hand-moved carton in HOLD, no other loose carton, reload restore.

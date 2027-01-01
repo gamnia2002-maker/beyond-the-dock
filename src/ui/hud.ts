@@ -472,6 +472,7 @@ export function hud(game: ShiftGame) {
         <button type="button" id="place-carton-btn" class="${valid ? 'valid' : 'blocked'}">${icon(valid ? 'check' : 'close')}${valid ? t('place_carton') : t('place_blocked')}</button>`
       carryBar.querySelector<HTMLButtonElement>('#place-carton-btn')!.onclick = () => {
         const res = v04.placeCarton()
+        game.persistProgress()
         if (!res.ok) showToast(t('place_blocked'))
         else if (res.inHold) showToast(t('placed_hold'))
         else if (res.inAccepted) showToast(t('placed_accepted'))
@@ -502,6 +503,7 @@ export function hud(game: ShiftGame) {
           grabBtn.classList.remove('holding')
           if (!holdTargetId) return
           const res = v04.grabCarton(holdTargetId)
+          game.persistProgress()
           if (!res.ok) {
             showToast(res.reason === 'heavy' ? t('grab_heavy') : t('grab_unstable'))
           }
@@ -513,6 +515,7 @@ export function hud(game: ShiftGame) {
         const curIdx = marks.indexOf(rec?.playerMark)
         const nextMark = marks[(curIdx + 1) % marks.length]
         v04.markCarton(target, nextMark)
+        game.persistProgress()
         paintCarryBar()
       }
     } else {

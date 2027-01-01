@@ -28,6 +28,13 @@ export function savedShift(): Snapshot | undefined {
   }
 }
 const seed = () => Math.floor(Math.random() * 0x100000000)
+/** A saved v0.4 session is only restored when it belongs to the truck the save is showing. */
+function matchingV04(saved: Snapshot | undefined, shiftId: string, truckIndex: number) {
+  const v04 = saved?.v04
+  if (!v04?.log) return undefined
+  if (v04.log.shiftId !== shiftId || v04.log.truckIndex !== truckIndex) return undefined
+  return v04
+}
 export type FixedView = CameraPresetId | 'S07' | 'S08' | 'S09' | 'S10'
 export class ShiftGame extends GameController {
   declare world: DockWorld
@@ -69,19 +76,18 @@ export class ShiftGame extends GameController {
       this.view.move(views.safe, true)
       this.world.travel(this.life.phase, this.life.elapsed)
     }
-    this.v04 = new V04Session(this.shift.id, this.shift.index, this.state, saved?.v04)
-    this.world.v04Cartons.configure(this.v04.log.cartons, this.v04.physics, this.unloadedPallets())
+    this.v04 = new V04Session(this.shift.id, this.shift.index, this.state, matchingV04(saved, this.shift.id, this.shift.index))
+    this.v04.palletAnchor = (palletId) =>
+      this.state.pallets.some((p) => p.id === palletId && p.unloaded) ? this.world.palletAnchor(palletId) : null
+    this.world.v04Cartons.configure(this.v04.log.cartons, this.v04.physics)
     this.view.obstacles = () => proxies(this.state, this.moving)
     void this.initV04Physics()
     this.notify()
     void this.archive.checkQuota()
   }
-  private unloadedPallets() {
-    return new Set(this.state.pallets.filter((p) => p.unloaded).map((p) => p.id))
-  }
   async initV04Physics(simulateFailure = typeof location !== 'undefined' && new URLSearchParams(location.search).get('physics') === 'fail') {
     const mode = await this.v04.initPhysics(simulateFailure)
-    this.world.v04Cartons.configure(this.v04.log.cartons, this.v04.physics, this.unloadedPallets())
+    this.world.v04Cartons.configure(this.v04.log.cartons, this.v04.physics)
     this.notify()
     return mode
   }
@@ -244,7 +250,7 @@ export class ShiftGame extends GameController {
     this.mount()
     if (this.v04) {
       this.v04.resetForTruck(this.shift.id, this.shift.index, this.state)
-      this.world.v04Cartons.configure(this.v04.log.cartons, this.v04.physics, this.unloadedPallets())
+      this.world.v04Cartons.configure(this.v04.log.cartons, this.v04.physics)
       void this.initV04Physics()
     }
     this.notify()
@@ -291,13 +297,32 @@ export class ShiftGame extends GameController {
     )
     this.world.travel(this.life.phase, this.life.elapsed)
   }
+  /** Save the current truck, including v0.4 carton handling, so a reload restores the same cartons. */
+  persistProgress() {
+    this.notify()
+  }
+  /** Loose cartons are picked directly; aiming at an unloaded pallet targets a carton still stacked on it. */
+  private pickTargetCarton() {
+    const loose = this.world.v04Cartons.pickCarton(this.world.camera)?.cartonId
+    if (loose || !this.v04) return loose ?? null
+    const palletId = this.world.pickPallet(this.world.camera, 4.5)
+    if (!palletId) return null
+    if (!this.state.pallets.some((p) => p.id === palletId && p.unloaded)) return null
+    const onPallet = this.v04.log.cartons.filter((c) => c.current.state === 'on_pallet' && c.palletId === palletId)
+    const carryable = onPallet.filter((c) => c.handCarryAllowed)
+    const pick =
+      [...carryable].reverse().find((c) => c.appearance !== 'normal') ??
+      carryable[carryable.length - 1] ??
+      onPallet[onPallet.length - 1]
+    return pick?.cartonId ?? null
+  }
   override frame(dt: number) {
     this.view.disabled = !!this.preview || this.paused
     if (this.v04) {
       this.view.speedMultiplier = this.v04.carrySpeedMultiplier
       this.v04.step(this.paused ? 0 : dt, this.world.camera)
-      this.v04.targetedCartonId = this.world.v04Cartons.pickCarton(this.world.camera)?.cartonId ?? null
-      this.world.v04Cartons.sync(this.v04.log.cartons, this.v04.physics, this.v04.preview, this.v04.heldCartonId, this.unloadedPallets())
+      this.v04.targetedCartonId = this.pickTargetCarton()
+      this.world.v04Cartons.sync(this.v04.log.cartons, this.v04.physics, this.v04.preview, this.v04.heldCartonId)
     }
     super.frame(this.paused ? 0 : dt)
   }

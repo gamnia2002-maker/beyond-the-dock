@@ -209,8 +209,17 @@ export class V04Session {
     this.syncHandlingFromPhysics()
   }
 
+  /** World position of a pallet, supplied by the game so a grabbed carton leaves from its pallet. */
+  palletAnchor: ((palletId: string) => { x: number; y: number; z: number } | null) | null = null
+
   grabCarton(cartonId: CartonId): GrabResult {
     if (!this.physics) return { ok: false, reason: 'fallback' }
+    const before = this.log.cartons.find((c) => c.cartonId === cartonId)
+    if (before?.current.state === 'on_pallet') {
+      const anchor = this.palletAnchor?.(before.palletId)
+      if (anchor) this.physics.placeCartonAt(cartonId, anchor)
+      else this.physics.setCartonEnabled(cartonId, true)
+    }
     const res = this.physics.grab(cartonId)
     if (!res.ok) return res
     this.heldCartonId = cartonId

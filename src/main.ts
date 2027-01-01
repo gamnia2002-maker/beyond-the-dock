@@ -169,8 +169,8 @@ async function boot() {
       }),
       initPhysics: (fail?: boolean) => game.initV04Physics(fail),
       visibleCartons: () => game.world.v04Cartons.visibleCartons(),
-      grabCarton: (id: string) => { const r = game.v04.grabCarton(id); game.frame(0.016); ui.update(); return r },
-      placeCarton: () => { const r = game.v04.placeCarton(); game.frame(0.016); ui.update(); return r },
+      grabCarton: (id: string) => { const r = game.v04.grabCarton(id); game.persistProgress(); game.frame(0.016); ui.update(); return r },
+      placeCarton: () => { const r = game.v04.placeCarton(); game.persistProgress(); game.frame(0.016); ui.update(); return r },
       markCarton: (id: string, mark?: 'suspected_wet' | 'suspected_crushed' | 'needs_check') => { game.v04.markCarton(id, mark); game.frame(0); ui.update() },
       confirmSafetyStop: () => { game.v04.confirmSafetyStop(); ui.update() },
       openEir: () => ui.openEir(),
@@ -213,7 +213,9 @@ async function boot() {
   }
   document.addEventListener('visibilitychange', () => {
     last = performance.now()
+    if (document.hidden) game.persistProgress()
   })
+  window.addEventListener('pagehide', () => game.persistProgress())
   dirty = false
   loop(last)
   return debug

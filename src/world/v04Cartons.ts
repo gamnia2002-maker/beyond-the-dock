@@ -103,14 +103,17 @@ export class V04CartonLayer {
     this.root.add(border)
   }
 
-  /** A carton still on its pallet stays hidden until that pallet is unloaded onto the dock. */
-  private shown(rec: CartonRecord, unloaded: ReadonlySet<string> | null) {
-    if (!unloaded) return true
-    if (rec.current.state !== 'on_pallet') return true
-    return unloaded.has(rec.palletId)
+  /**
+   * A carton that is still on its pallet is part of that pallet: the pallet model already
+   * shows its stacked cartons, and the forklift moves the whole pallet as one unit.
+   * Only a carton the player has taken off by hand (carried, staged or isolated) is drawn
+   * as a separate loose carton. Unloading a pallet never releases its cartons.
+   */
+  private shown(rec: CartonRecord) {
+    return rec.current.state !== 'on_pallet'
   }
 
-  configure(records: CartonRecord[], physics: CartonPhysics | null, unloaded: ReadonlySet<string> | null = null) {
+  configure(records: CartonRecord[], physics: CartonPhysics | null) {
     const count = Math.min(MAX_CARTONS, records.length)
     this.visibleCount = count
     this.activeIds = records.slice(0, count).map((r) => r.cartonId)
@@ -126,7 +129,7 @@ export class V04CartonLayer {
       }
       const rec = records[i]!
       const p = byId.get(rec.cartonId)
-      const show = this.shown(rec, unloaded)
+      const show = this.shown(rec)
       m.visible = show
       physics?.setCartonEnabled(rec.cartonId, show)
       m.userData.cartonId = rec.cartonId
@@ -142,7 +145,7 @@ export class V04CartonLayer {
     }
   }
 
-  sync(records: CartonRecord[], physics: CartonPhysics | null, preview: PlacementPreview | null, heldId: string | null, unloaded: ReadonlySet<string> | null = null) {
+  sync(records: CartonRecord[], physics: CartonPhysics | null, preview: PlacementPreview | null, heldId: string | null) {
     if (!physics) {
       this.previewMesh.visible = false
       return
@@ -157,7 +160,7 @@ export class V04CartonLayer {
       const rec = recById.get(id)
       const m = this.meshes[i]!
       if (!p || !rec) continue
-      const show = this.shown(rec, unloaded)
+      const show = this.shown(rec)
       m.visible = show
       physics.setCartonEnabled(id, show)
       m.position.set(p.position.x, p.position.y, p.position.z)
