@@ -194,3 +194,12 @@ The hook also provides getState, loadScenario, setLanguage, setQuality, navigate
 * **Claude Code second-opinion review (Opus 5.6 high, +5% 5h / +1% 7d).** Found and fixed six bugs across `cartonPhysics.ts` (false drop detection on normal placement; floating carton after fallback mid-carry restore), `eirManager.ts` (version bump on add; substitute photo validation on refusal), and `v04Scoring.ts` (false EIR warning on undamaged container; POD equipment notation compatibility), and added 17 unit tests in `tests/v04-phase2-core.test.ts` (including a 10,000-seed distribution check and 500-seed perfect-playthrough checks).
 * **Tests & builds.** `npm test` passed 79/79 (existing 62 + 17 new); `npm run test:e2e` passed 21/21; `npm run build` and `npm run build:lab` both passed.
 * **Remaining for Phase 2 completion (paused awaiting budget/routing decision).** Wiring `cartonPhysics`, `v04Generator`, `eirManager`, and `v04Scoring` into `shiftGame.ts`, `dock-world.ts`, `world-adapter-impl.ts`, `hud.ts`, `eirPanel.ts`, `i18n.ts`, `styles.css`, `scoreCard.ts`; full E2E truck walkthrough; 12 acceptance screenshots at 844x390 and 1440x900; iPhone emulation FPS comparison; and Claude Code visual polish of EIR and carry UI.
+
+## Phase 2 scoring clarification (2027-01-01)
+
+Following the decisions communicated to Gary while Phase 2 awaited his budget choice:
+
+* An unavailable driver, like a driver who refuses to sign, requires a reason, supervisor notification and substitute evidence. This was already implemented.
+* The EIR point for recording before release depends on when the notation was recorded. Driver confirmation is scored separately, so missing confirmation no longer deducts 3 points.
+* Coincidental independent cargo damage remains. The settlement debrief explains these cases.
+* Unit tests: 81/81 passed; production build passed. These changes are local only. Integration into the game remains paused pending Gary's budget decision on Phase 2.

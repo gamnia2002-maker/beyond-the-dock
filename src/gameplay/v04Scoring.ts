@@ -144,8 +144,8 @@ function eirPoints(doc: ManagedEirDocument, damages: ContainerDamageRecord[], ph
       n.photoIds.includes(p.photoId) && p.containerDamageIds.includes(d.containerDamageId) &&
       (p.kind === 'container_damage_detail' || p.kind === 'container_exterior_wide'))
     const confirmed = acknowledged(doc, n, valid)
-    const timely = n.recordedBeforeRelease && !doc.releasedWithoutNotation &&
-      doc.confirmationBeforeRelease !== false && confirmed
+    // Timely recording is scored separately from driver confirmation.
+    const timely = n.recordedBeforeRelease && !doc.releasedWithoutNotation
     return Number(match.location) * 3 + Number(match.type) * 2 + Number(photo) * 2 +
       Number(confirmed) * 2 + Number(timely)
   }
@@ -205,6 +205,12 @@ export function scoreV04Truck(input: V04ScoringInput): V04SettlementReport {
   if (eir.missing) add('release_without_eir',
     '空櫃放行前未在交接單註記櫃損，可能增加日後求償或代位追償的舉證難度。肇因與責任尚待確認。',
     'Releasing the empty container without an EIR notation may make recovery or subrogation harder to support. Cause and liability remain unconfirmed.')
+  if (log.containerDamages.length > 0 && log.incidentLinks.some(l => l.affectedCartonIds.length > 0 &&
+      (l.relationshipType === 'none' || l.relationshipType === 'unrelated_coincident'))) {
+    add('independent_cargo_damage',
+      '本車有部分貨損獨立於貨櫃異常發生，並非這次記錄的貨櫃異常所造成。即使貨損位置接近貨櫃異常，也不能只憑位置認定兩者有關；證據不足時，請保留不確定性。',
+      'Some cargo damage on this truck occurred independently and was not caused by the recorded container damage. Proximity alone does not establish a relation; retain uncertainty when evidence is insufficient.')
+  }
   add('spatial_disclaimer', '位置吻合不等於證明肇因或責任。', 'Spatial correspondence does not establish causation or liability.')
   if (!input.exteriorInspectedBeforeOpening) add('exterior_uninspected',
     '開門前未檢查櫃體外觀。請先確認安全並記錄可見櫃況。', 'The exterior was unchecked before opening. Check safety and record visible conditions first.')

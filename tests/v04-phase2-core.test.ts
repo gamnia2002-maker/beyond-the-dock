@@ -367,6 +367,45 @@ describe('v0.4 scoring', () => {
     expect(points(refuse({ supervisorNotified: false }))).toBeLessThan(10)
   })
 
+  it('deducts only confirmation points when a timely EIR lacks driver confirmation', () => {
+    const input = perfect(linkedTruck())
+    const doc = input.log.eir as ManagedEirDocument
+    const photo = input.log.evidence[0].photoId
+    const n = doc.notations[0]
+    input.log.eir = updateEirNotation(doc, n.eirNotationId, { observation: 'Revised observation' }, [photo])
+    expect(scoreV04Truck(input).breakdown.eir).toBe(8)
+    expect(scoreV04Truck(input).debriefCards.map(c => c.id)).not.toContain('release_without_eir')
+
+    for (const outcome of ['unavailable', 'refused'] as const) {
+      const details = { reason: 'Signature could not be obtained', supervisorNotified: true,
+        substituteEvidenceIds: [photo], validPhotoIds: [photo] }
+      const scored = (over: object) => {
+        input.log.eir = requestDriverConfirmation(doc, outcome, { ...details, ...over })
+        return scoreV04Truck(input).breakdown.eir
+      }
+      expect(scored({})).toBe(10)
+      expect(scored({ reason: '' })).toBe(8)
+      expect(scored({ substituteEvidenceIds: [] })).toBe(8)
+      expect(scored({ supervisorNotified: false })).toBe(8)
+    }
+
+    const late = { ...doc, releasedAt: '2027-01-01T07:00:00.000Z' }
+    input.log.eir = updateEirNotation(late, n.eirNotationId, { observation: 'Recorded after release' }, [photo])
+    expect(scoreV04Truck(input).breakdown.eir).toBe(7)
+  })
+
+  it('explains independent cargo damage alongside container damage', () => {
+    const independent = findTruck(t => t.containerDamages.length > 0 && t.incidentLinks.some(l =>
+      l.affectedCartonIds.length > 0 && (l.relationshipType === 'none' || l.relationshipType === 'unrelated_coincident')))
+    const card = scoreV04Truck(perfect(independent)).debriefCards.find(c => c.id === 'independent_cargo_damage')
+    expect(card?.['zh-TW']).toContain('獨立於貨櫃異常')
+    expect(card?.en).toContain('independently')
+    expect(JSON.stringify(card)).not.toMatch(/[\u2013\u2014]/)
+    for (const t of [linkedTruck(), findTruck(t => !t.incident.anomalies.length)]) {
+      expect(scoreV04Truck(perfect(t)).debriefCards.map(c => c.id)).not.toContain('independent_cargo_damage')
+    }
+  })
+
   it('accepts true equipment observations on the POD but not invented ones', () => {
     const points = (extra: Anomaly) => {
       const input = perfect(linkedTruck())
