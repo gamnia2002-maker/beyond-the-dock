@@ -2,7 +2,7 @@
 // Fixed 60 Hz stepping, Rapier dynamic cartons, kinematic grab/carry, placement preview.
 import { FixedStep } from '../core/fixed-timestep'
 
-export type RapierModule = typeof import('@dimforge/rapier3d-compat')
+export type RapierModule = typeof import('@dimforge/rapier3d')
 export type EngineMode = 'rapier' | 'fallback'
 export type CartonState = 'on_pallet' | 'carried' | 'placed'
 export interface Vec3 { x: number; y: number; z: number }
@@ -66,26 +66,7 @@ export function clampCartonCount(value: number) {
   return Number.isFinite(value) ? Math.max(16, Math.min(32, Math.trunc(value))) : 16
 }
 
-/** Loads Rapier. Resolves to null on any failure or after timeoutMs, never rejects. */
-export async function loadRapier(options: { simulateFailure?: boolean; timeoutMs?: number } = {}): Promise<RapierModule | null> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  try {
-    if (options.simulateFailure) throw new Error('Simulated initialization failure')
-    const timeout = new Promise<null>((resolve) => {
-      timer = setTimeout(() => resolve(null), options.timeoutMs ?? 10_000)
-    })
-    const load = (async () => {
-      const RAPIER = await import('@dimforge/rapier3d-compat')
-      await RAPIER.init()
-      return RAPIER
-    })()
-    return await Promise.race([load, timeout])
-  } catch {
-    return null
-  } finally {
-    clearTimeout(timer)
-  }
-}
+export { loadRapier } from '../physics/cartonPhysics'
 
 interface Carton {
   id: string
