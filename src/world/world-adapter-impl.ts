@@ -5,10 +5,13 @@ import { ResourcePool } from './resourcePool'
 import { truckPose } from './truckMotion'
 import type { Phase } from '../core/truckLifecycle'
 import { views, type View } from '../controls/navigation'
-import { headlamps, lighting } from './lighting/dock-lighting'
+import { hallLighting, headlamps, lighting } from './lighting/dock-lighting'
+import { LIGHTING_PRESETS, type LightingPreset } from './lighting/indirectMixer'
+import { FactoryDust } from './effects/factoryDust'
 import { acquire, release } from './materials/procedural-materials'
 
 import { DockMotion, smooth } from './motion/motion-controller'
+import { V04CartonLayer } from './v04Cartons'
 const presets: Record<CameraPresetId, View> = {
   S01: views.dock_overview,
   S02: views.seal_closeup,
@@ -31,6 +34,13 @@ export class DockWorld implements WorldAdapter {
   scene = new T.Scene()
   motion: DockMotion
   readonly pool: ResourcePool
+  readonly v04Cartons: V04CartonLayer
+  readonly dust = new FactoryDust()
+  lightingPreset: LightingPreset = 'day'
+  private hall
+  private dustTime = 0
+  private doorOpen = false
+  private pass = -1
   private moving = false
   private model
   private lights
@@ -50,6 +60,10 @@ export class DockWorld implements WorldAdapter {
     this.leak = this.pool.leak
     this.lights = lighting(this.scene, camera)
     headlamps(this.model.truck)
+    this.hall = hallLighting(this.scene, this.lights, this.model.factory, lib.sky)
+    this.setLightingPreset('day')
+    this.scene.add(this.dust.points)
+    this.v04Cartons = new V04CartonLayer(this.scene)
     this.motion = new DockMotion(s)
     this.reset(s)
   }
@@ -59,7 +73,36 @@ export class DockWorld implements WorldAdapter {
     this.spin = 0
     this.pool.reset(s)
     this.motion = new DockMotion(s)
+    // A restored scene starts settled, so doors that are already moving or open raise no dust.
+    this.doorOpen = this.motion.active === 'open' || this.motion.angle > 0
+    this.pass = -1
     this.sync(s)
+  }
+  setLightingPreset(preset: LightingPreset) {
+    if (!Object.hasOwn(LIGHTING_PRESETS, preset)) return
+    this.lightingPreset = preset
+    this.hall.apply(preset)
+  }
+  /** One puff as the gasket breaks, one scuff as each load rolls off the leveller. */
+  private stir() {
+    const a = this.motion,
+      open = a.active === 'open' || a.angle > 0,
+      pass = a.active === 'unload' && a.phase === 4 ? a.index : -1
+    if (!this.frozen) {
+      if (open && !this.doorOpen) this.dust.triggerDoorBurst()
+      if (pass >= 0 && pass !== this.pass) this.dust.triggerForkliftBurst(this.model.truck.position)
+    }
+    this.doorOpen = open
+    this.pass = pass
+    this.dust.update(Math.max(0, a.time - this.dustTime), this.ratio)
+    this.dustTime = a.time
+  }
+  /** Estimated adaptation level. It follows the same falloff as sky light inside the container. */
+  private luminance() {
+    const { x, z } = this.camera.position,
+      w = LIGHTING_PRESETS[this.lightingPreset].weights,
+      hall = 0.05 + 0.13 * w.sky
+    return Math.abs(x) < 1.2 && z < 0 ? hall * (0.085 + 0.915 * Math.exp(z * 0.42)) : hall
   }
   travel(phase: Phase, time: number) {
     this.moving = phase !== 'docked'
@@ -69,6 +112,31 @@ export class DockWorld implements WorldAdapter {
     return (
       this.model.entities.get(id) ?? this.model.entities.get(id.replace(/Overview$/, '').replace(/^tag/, ''))
     )
+  }
+  /** Top-centre of a pallet load, where a hand-carried carton is lifted from. */
+  palletAnchor(palletId: string) {
+    const i = this.pool.model.pallets.findIndex((_, k) => 'P' + String(k + 1).padStart(2, '0') === palletId)
+    const load = i >= 0 ? this.pool.model.pallets[i] : undefined
+    if (!load) return null
+    const v = load.getWorldPosition(new T.Vector3())
+    return { x: v.x, y: v.y + 1.25, z: v.z }
+  }
+  /** Pallet the camera is aimed at, if any, within maxDistance. */
+  pickPallet(camera: T.PerspectiveCamera, maxDistance = 4.5): string | null {
+    const ray = new T.Raycaster()
+    ray.setFromCamera(new T.Vector2(0, 0), camera)
+    ray.far = maxDistance
+    let best: { id: string; d: number } | null = null
+    this.pool.model.pallets.forEach((load, i) => {
+      if (!load.visible) return
+      // Pallet meshes are merged batches, so test the ray against the load's world bounds.
+      const box = new T.Box3().setFromObject(load)
+      const point = ray.ray.intersectBox(box, new T.Vector3())
+      if (!point && !box.containsPoint(ray.ray.origin)) return
+      const d = point ? point.distanceTo(ray.ray.origin) : 0
+      if (d <= maxDistance && (!best || d < best.d)) best = { id: 'P' + String(i + 1).padStart(2, '0'), d }
+    })
+    return best ? (best as { id: string }).id : null
   }
   bounds(id: string) {
     const o = this.entity(id)
@@ -231,11 +299,15 @@ export class DockWorld implements WorldAdapter {
       }
     }
     this.rollWheels()
+    this.stir()
+    this.scene.userData.luminance = this.luminance()
     this.scene.updateMatrixWorld(true)
   }
   dispose() {
     if (!this.alive) return
     this.alive = false
+    this.dust.dispose()
+    this.hall.dispose()
     // The camera is still attached here, so the flashlight rig is released as well.
     this.scene.traverse((o) => {
       if (o instanceof T.Mesh || o instanceof T.Points) {

@@ -114,16 +114,29 @@ export function context(s: GameState, c: PerspectiveCamera, moving = false) {
 
 /** Each control owns one pointer, so releasing the shutter never interrupts steering. */
 export function joystick(el: HTMLElement, axis: { x: number; y: number }) {
-  let owner: number | undefined
+  let owner: number | undefined,
+    /** Touch.identifier of the owning finger. Its relation to pointerId is not specified. */
+    finger: number | undefined,
+    byTouch = false,
+    pressed = { x: 0, y: 0 },
+    /** Press that arrived while the stick was held. It counts only if the old finger proves to be gone. */
+    waiting: PointerEvent | undefined
   const knob = el.firstElementChild as HTMLElement
   const reset = () => {
-    if (owner !== undefined && el.hasPointerCapture?.(owner)) el.releasePointerCapture(owner)
-    owner = undefined
+    const id = owner
+    owner = finger = waiting = undefined
     axis.x = axis.y = 0
     knob.style.transform = ''
+    try {
+      if (id !== undefined && el.hasPointerCapture?.(id)) el.releasePointerCapture(id)
+    } catch {
+      // The pointer ended first, so there is nothing left to release.
+    }
   }
   const drag = (e: PointerEvent) => {
     if (e.pointerId !== owner) return
+    // A mouse that moves with no button held was released where the page could not see it.
+    if (e.pointerType === 'mouse' && e.buttons === 0) return reset()
     const b = el.getBoundingClientRect(),
       x = e.clientX - b.left - b.width / 2,
       y = e.clientY - b.top - b.height / 2
@@ -133,18 +146,92 @@ export function joystick(el: HTMLElement, axis: { x: number; y: number }) {
     axis.y = y / n
     knob.style.transform = 'translate(' + radius * axis.x + 'px,' + radius * axis.y + 'px)'
   }
-  el.onpointerdown = (e) => {
-    if (owner !== undefined) return
+  const press = (e: PointerEvent) => {
     owner = e.pointerId
-    el.setPointerCapture(owner)
+    finger = undefined
+    byTouch = e.pointerType === 'touch'
+    pressed = { x: e.clientX, y: e.clientY }
+    waiting = undefined
+    try {
+      el.setPointerCapture(owner)
+    } catch {
+      // Without capture the window listeners and touch tracking still end the hold.
+    }
     drag(e)
   }
+  el.onpointerdown = (e) => {
+    if (owner === undefined) return press(e)
+    // A second finger on the stick must not steal it, but a press whose predecessor vanished must recover.
+    if (!byTouch) return press(e)
+    waiting = e
+  }
   el.onpointermove = drag
-  el.onpointercancel =
-    el.onlostpointercapture =
-    el.onpointerup =
-      (e) => {
-        if (owner === e.pointerId) reset()
-      }
+  const end = (e: PointerEvent) => {
+    if (owner !== undefined && e.pointerId === owner) reset()
+    else if (waiting && e.pointerId === waiting.pointerId) waiting = undefined
+  }
+  el.onpointercancel = el.onpointerup = end
+  el.onlostpointercapture = (e) => {
+    if (owner !== undefined && e.pointerId === owner) reset()
+  }
+
+  const ids = (list: TouchList | undefined) => Array.from(list ?? [], (t) => t.identifier)
+  const onTouchStart = (e: TouchEvent) => {
+    if (owner === undefined || !byTouch) return
+    const active = ids(e.touches),
+      changed = ids(e.changedTouches)
+    if (finger === undefined) {
+      // The touchstart that follows the owning pointerdown names the owning finger.
+      const onStick = e.target instanceof Node && el.contains(e.target)
+      const near = Array.from(e.changedTouches).find(
+        (t) => Math.hypot(t.clientX - pressed.x, t.clientY - pressed.y) < 2,
+      )
+      if (near) finger = near.identifier
+      else if (onStick && changed.length === 1 && !waiting) finger = changed[0]
+      if (finger !== undefined && !waiting) return
+    }
+    // A touch identifier is never reused while its touch is still on the glass, so a new touch that
+    // carries the owner's identifier proves the owner's release was lost.
+    const ownerGone =
+      finger !== undefined && (!active.includes(finger) || changed.includes(finger))
+    if (!ownerGone) {
+      waiting = undefined
+      return
+    }
+    // The owning finger is no longer on the glass, so its release was lost. Recover.
+    const next = waiting
+    reset()
+    if (next) press(next)
+  }
+  const onTouchEnd = (e: TouchEvent) => {
+    if (owner === undefined || !byTouch) return
+    const changed = ids(e.changedTouches)
+    if (finger !== undefined) {
+      if (changed.includes(finger)) reset()
+      return
+    }
+    // Owner finger not identified yet: if no touch remains on the glass, nothing can still hold the stick.
+    if (ids(e.touches).length === 0) reset()
+  }
+  const prevent = (e: TouchEvent) => {
+    if (e.cancelable) e.preventDefault()
+  }
+  el.addEventListener?.('touchstart', prevent, { passive: false })
+  el.addEventListener?.('touchmove', prevent, { passive: false })
+
+  const win = typeof window !== 'undefined' ? window : undefined
+  // Safety net: a release delivered to another element, or swallowed by a gesture, still ends the hold.
+  win?.addEventListener?.('pointerup', end, true)
+  win?.addEventListener?.('pointercancel', end, true)
+  win?.addEventListener?.('touchstart', onTouchStart, true)
+  win?.addEventListener?.('touchend', onTouchEnd, true)
+  win?.addEventListener?.('touchcancel', onTouchEnd, true)
+  const leave = () => reset()
+  win?.addEventListener?.('blur', leave)
+  win?.addEventListener?.('pagehide', leave)
+  if (typeof document !== 'undefined')
+    document.addEventListener?.('visibilitychange', () => {
+      if (document.hidden) reset()
+    })
   return reset
 }

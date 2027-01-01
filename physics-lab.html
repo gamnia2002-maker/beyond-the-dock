@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <link rel="icon" href="data:,">
+  <title>Physics lab | Beyond the Dock</title>
+  <style>
+    html, body { height: 100%; overflow: hidden; touch-action: none; overscroll-behavior: none; }
+    body { margin: 0; background: #263339; color: #fff; font: 13px/1.4 system-ui, -apple-system, "PingFang TC", sans-serif; -webkit-user-select: none; user-select: none; }
+    canvas { display: block; }
+    aside { position: fixed; inset: 0 0 auto; background: #101923ee; padding: 6px 12px; padding-left: max(12px, env(safe-area-inset-left)); z-index: 3; }
+    header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+    strong { color: #ed9248; letter-spacing: .04em; }
+    output { color: #ffca68; }
+    select { font: inherit; color: inherit; background: #30424a; padding: 2px; }
+    #fallback { color: #ffca68; }
+    #status { color: #c9d6dc; }
+    .pad { position: fixed; z-index: 4; bottom: max(14px, env(safe-area-inset-bottom)); }
+    #stick { left: max(16px, env(safe-area-inset-left)); width: 112px; height: 112px; border-radius: 50%; border: 2px solid #ed924888; background: #10192366; }
+    #knob { position: absolute; left: 36px; top: 36px; width: 40px; height: 40px; border-radius: 50%; background: #ed9248cc; }
+    #actions { right: max(16px, env(safe-area-inset-right)); display: flex; flex-direction: column; gap: 8px; }
+    #actions button { min-width: 104px; min-height: 44px; border-radius: 10px; border: 1px solid #ed9248; background: #101923cc; color: #fff; font: inherit; font-weight: 600; }
+    #actions button:disabled { opacity: .4; }
+    #hint { position: fixed; z-index: 4; left: 50%; transform: translateX(-50%); bottom: max(10px, env(safe-area-inset-bottom)); color: #e6eef1; background: #101923aa; padding: 3px 10px; border-radius: 8px; font-size: 12px; pointer-events: none; }
+    @media (max-height: 480px) { #hint { display: none; } }
+  </style>
+</head>
+<body>
+  <aside>
+    <header>
+      <strong>BTD / PHYSICS LAB v0.4 P1</strong>
+      <span>Mode <output id="mode">loading</output></span>
+      <label>Cartons <select id="count"></select></label>
+      <span>FPS <span id="fps">–</span></span>
+      <span>Steps <span id="steps">0</span></span>
+      <span id="status"></span>
+    </header>
+    <div id="fallback" role="alert" hidden>
+      <span lang="zh-TW">物理引擎無法使用，已啟用靜態備援模式：外箱維持原位，搬運功能停用，正式流程不受影響。</span>
+      Physics unavailable. Static fallback active: cartons stay in place and carrying is disabled.
+    </div>
+  </aside>
+  <div id="stick" class="pad" aria-label="移動搖桿 Move joystick"><div id="knob"></div></div>
+  <div id="actions" class="pad">
+    <button id="grab" type="button">抓取 Grab</button>
+    <button id="drop" type="button">放置 Place</button>
+  </div>
+  <div id="hint">WASD / 方向鍵移動 · G 抓取 · P 放置 · Move, grab, carry to the yellow HOLD area, place</div>
+  <script type="module" src="/src/physics-lab/main.ts"></script>
+</body>
+</html>

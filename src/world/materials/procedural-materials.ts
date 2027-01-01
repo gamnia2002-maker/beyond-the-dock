@@ -195,6 +195,22 @@ export function enclose(shader: Program) {
       #include <lights_fragment_end>`,
     )
 }
+function exteriorContainer(shader: Program) {
+  enclose(shader)
+  shader.vertexShader = `varying vec3 vExteriorCamera;
+${shader.vertexShader.replace(
+    '#include <project_vertex>',
+    `#include <project_vertex>
+    vExteriorCamera = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz;`,
+  )}`
+  shader.fragmentShader = `varying vec3 vExteriorCamera;
+${shader.fragmentShader.replace(
+    '#include <clipping_planes_fragment>',
+    `#include <clipping_planes_fragment>
+    if (abs(vExteriorCamera.x) < 1.17 && vExteriorCamera.y > 0.0 && vExteriorCamera.y < 2.74 &&
+        vExteriorCamera.z < 0.0 && vExteriorCamera.z > -12.15) discard;`,
+  )}`
+}
 /**
  * Weathering in object space. It runs across part and texture seams, so stains climb a whole load
  * and grime gathers on a whole cab. Bodies may change diffuseColor, roughnessFactor and metalnessFactor.
@@ -1159,8 +1175,18 @@ function make() {
     m.onBeforeCompile = enclose
     return keep(m)
   }
+  const steelMaterial = solid(steel)
+  // The exterior skin and its stencils are hidden by the inner liner. At grazing angles,
+  // multisampled edges and decal depth bias can still leak them into the interior view.
+  const exteriorOnly = (source: T.MeshStandardMaterial) => {
+    const m = source.clone()
+    m.onBeforeCompile = exteriorContainer
+    return keep(m)
+  }
   const lib = {
-    steel: solid(steel),
+    steel: steelMaterial,
+    exteriorSteel: exteriorOnly(steelMaterial),
+    exteriorPrint: exteriorOnly(print),
     coat: solid(coat),
     machine: solid(coat, { roughness: 0.68 }),
     deck: solid(deck),
