@@ -222,9 +222,18 @@ export function renderEirWorkbench(
     })
     container.querySelectorAll<HTMLButtonElement>('[data-face]').forEach((btn) => {
       btn.onclick = () => {
-        selectedLocation = btn.dataset.face as EirDamageLocation
-        const selEl = container.querySelector<HTMLSelectElement>('select[name=location]')
-        if (selEl) selEl.value = selectedLocation
+        const nextLoc = btn.dataset.face as EirDamageLocation
+        selectedLocation = nextLoc
+        const curSel = v04.log.eir.notations.find((n) => n.eirNotationId === selectedId)
+        if (curSel) {
+          const ta = container.querySelector<HTMLTextAreaElement>('textarea[name=observation]')
+          const curObs = ta ? ta.value.trim() : curSel.observation
+          v04.updateNotation(curSel.eirNotationId, {
+            location: nextLoc,
+            observation: curObs || curSel.observation,
+          })
+          onChanged()
+        }
         paint()
       }
     })

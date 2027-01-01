@@ -1,5 +1,6 @@
 import type { ShiftGame } from '../gameplay/shiftGame'
 import type { QualityLevel } from '../contracts/types'
+import type { LightingPreset } from '../world/lighting/indirectMixer'
 import { messages } from './i18n'
 import { joystick } from '../controls/freeMovement'
 import { next } from '../core/state-machine'
@@ -163,6 +164,7 @@ export function hud(game: ShiftGame) {
       'pause',
       `<h2>${t('pause')}</h2><p>WASD / ${t('move')} · ${t('drag')} · E / ${t('interact')}</p>
       <label>${t('quality')} <select id="quality">${['low', 'medium', 'high'].map((q) => `<option value="${q}" ${game.state.quality === q ? 'selected' : ''}>${t(q)}</option>`).join('')}</select></label>
+      <label>${t('lighting')} <select id="lighting">${['day', 'overcast', 'night'].map((p) => `<option value="${p}" ${game.world.lightingPreset === p ? 'selected' : ''}>${t(p)}</option>`).join('')}</select></label>
       <label><input id="sound" type="checkbox" ${!game.audio.stats.muted ? 'checked' : ''}>${t('sound')}</label>
       <label>${t('volume')}<input type="range" id="volume" min="0" max="1" step="0.01" value="${game.audio.stats.volume}"></label>
       <footer>${button('restartTutorial')}${button('language')}${button('back', t('back'), 'primary')}${game.moving ? '' : button('end')}</footer>`,
@@ -356,6 +358,11 @@ export function hud(game: ShiftGame) {
   dialog.onchange = (e) => {
     const el = e.target as HTMLInputElement
     if (el.id === 'quality') game.setQuality(el.value as QualityLevel)
+    if (el.id === 'lighting') {
+      game.world.setLightingPreset(el.value as LightingPreset)
+      // The loop rests while settings are open, so draw the new light once.
+      game.frame(0)
+    }
     if (el.id === 'sound') audioSettings({ muted: !el.checked })
   }
   dialog.oninput = (e) => {

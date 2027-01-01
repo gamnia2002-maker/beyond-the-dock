@@ -1,5 +1,7 @@
 import * as T from 'three'
-import type { QualityProfile } from '../contracts/types'
+import type { QualityLevel, QualityProfile } from '../contracts/types'
+import { AdaptiveQualityController } from './adaptiveQuality'
+import { profiles } from './quality'
 /** Prefiltered dock surroundings: sky dome, warm sun, LED strips, canopy and dark apron. */
 function surroundings(gl: T.WebGLRenderer) {
   const room = new T.Scene(),
@@ -74,6 +76,11 @@ export function renderer(canvas: HTMLCanvasElement, camera: T.PerspectiveCamera)
     camera.updateProjectionMatrix()
     gl.setSize(width, height, false)
   }
+  const adaptive = new AdaptiveQualityController()
+  function density(dpr: number) {
+    gl.setPixelRatio(Math.min(devicePixelRatio, dpr))
+    resize()
+  }
   function onLost(e: Event) {
     e.preventDefault()
     lost = true
@@ -133,11 +140,30 @@ export function renderer(canvas: HTMLCanvasElement, camera: T.PerspectiveCamera)
           culled.forEach((o) => (o.frustumCulled = true))
         }
       }
+      gl.toneMappingExposure = adaptive.getClampedExposure(
+        scene.userData.luminance ?? 0.18,
+        scene.userData.exposure ?? 1,
+      )
       gl.render(scene, camera)
     },
+    /** Player choice. It also sets the ceiling that frame timing can recover to. */
     quality(q: QualityProfile) {
-      gl.setPixelRatio(Math.min(devicePixelRatio, q.dpr))
-      resize()
+      const level = (Object.keys(profiles) as QualityLevel[]).find((k) => profiles[k] === q)
+      if (level) adaptive.setPreset(level)
+      density(q.dpr)
+    },
+    /** Resolution, shadow size and particle share currently in effect. */
+    get profile() {
+      return adaptive.currentProfile
+    },
+    /** Feed one display interval. Returns the new profile only when the tier changes. */
+    recordFrame(ms: number) {
+      if (lost || !warmed) return
+      const before = adaptive.currentProfile,
+        next = adaptive.recordFrame(ms)
+      if (next === before) return
+      density(next.dpr)
+      return next
     },
     dispose() {
       canvas.removeEventListener('webglcontextlost', onLost)

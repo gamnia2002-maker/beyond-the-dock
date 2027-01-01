@@ -4,6 +4,7 @@ import { renderer } from './rendering/renderer'
 import { savedShift, ShiftGame } from './gameplay/shiftGame'
 import { hud } from './ui/hud'
 import { profiles } from './rendering/quality'
+import type { LightingPreset } from './world/lighting/indirectMixer'
 import { LoadingTracker } from './core/loadingTracker'
 import { loadingScreen } from './ui/loadingScreen'
 import { scoreCard } from './export/scoreCard'
@@ -68,6 +69,8 @@ async function boot() {
       display.quality(profiles[game.state.quality])
       dirty = true
     }
+    // Mounting a truck restores the chosen preset, so hand the adapted values back to the world.
+    game.world.quality(display.profile)
   })
   const ui = hud(game)
   game.frame(0)
@@ -130,6 +133,20 @@ async function boot() {
     loadScenario: game.loadScenario.bind(game),
     setLanguage: game.setLanguage.bind(game),
     setQuality: game.setQuality.bind(game),
+    setLightingPreset: (preset: LightingPreset) => {
+      game.world.setLightingPreset(preset)
+      game.frame(0)
+      return game.world.lightingPreset
+    },
+    getLightingPreset: () => game.world.lightingPreset,
+    getDustStats: () => game.world.dust.stats(),
+    triggerDust: (source: 'door' | 'forklift' = 'door') => {
+      const { dust } = game.world
+      if (source === 'forklift') dust.triggerForkliftBurst()
+      else dust.triggerDoorBurst()
+      game.frame(0)
+      return dust.stats()
+    },
     performAction: game.performAction.bind(game),
     stepSim: game.stepSim.bind(game),
     triggerCapture: game.triggerCapture.bind(game),
@@ -173,6 +190,10 @@ async function boot() {
   let last = performance.now()
   function loop(now: number) {
     if ((!game.paused && !game.preview && !loading.visible) || !display.available || dirty) {
+      if (!game.paused && !game.preview && !loading.visible) {
+        const adapted = display.recordFrame(now - last)
+        if (adapted) game.world.quality(adapted)
+      }
       game.frame((now - last) / 1000)
       dirty = false
     }

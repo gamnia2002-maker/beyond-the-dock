@@ -2,15 +2,14 @@ import * as T from 'three'
 import type { ScenarioConfig } from '../../contracts/types'
 import { hull, type Library } from '../materials/procedural-materials'
 import { leak, shaft } from '../effects/g02-effects'
+import { factoryCampus } from './factory-campus'
 import { Kit, plate, printed, sheet, slab, tube, tyre, wave, type FaceUV } from './geometry'
 
 const ink = 0x1c2023,
-  slate = 0x4a5660,
   yellow = 0xf0ab12,
   white = 0xe9e7dc,
   liner = 0x929b98,
-  oxide = 0x7c3118,
-  cladding = 0x8e9ba3
+  oxide = 0x7c3118
 /** Interior corrugation: one 278 mm pitch, 34 mm deep, as on a real high cube. */
 const RIB = 0.278,
   RIB_DEPTH = 0.034
@@ -30,250 +29,6 @@ export function ghost(o: T.Object3D) {
 function noise(seed: number) {
   let n = seed * 7919 + 17
   return () => (n = (n * 16807) % 2147483647) / 2147483647
-}
-
-/** Concrete apron, bay structure, lighting fixtures, lane paint and the port beyond. */
-function yard(scene: T.Scene, lib: Library) {
-  const g = group(scene),
-    k = new Kit(),
-    { coat, concrete, rubber, hazard, iron, tread, zinc, lamp, print } = lib
-  const sky = new T.Mesh(new T.SphereGeometry(95, 36, 24), lib.sky)
-  scene.add(sky)
-  k.box(concrete, 0, -1.36, 0, 120, 0.12, 120, 0x8f9395, { r: 0, tile: 6 })
-  k.box(concrete, 0, -0.65, 15.1, 42, 1.3, 30, 0xe4e2da, { r: 0.012, tile: 6 })
-  k.box(iron, 0, -0.06, 0.103, 42, 0.125, 0.02, undefined, { r: 0.004 })
-  // Outside stair at the open right apron. The camera follows a smooth grade.
-  for (let i = 0; i < 10; i++) {
-    const h = 1.3 * (1 - i / 10)
-    k.box(concrete, 3.95, -1.3 + h / 2, -0.055 - 0.31 * i, 1.6, h, 0.31, 0xb9b9ad, { r: 0.006 })
-    k.box(hazard, 3.95, -1.3 + h, -0.185 - 0.31 * i, 1.6, 0.008, 0.044, undefined, { r: 0 })
-  }
-  // Recessed leveller with a hinged lip. Its running surface is the y = 0 load plane.
-  k.box(tread, 0, -0.009, 1.53, 2.6, 0.022, 2.18, undefined, { tile: 0.5, r: 0.003 })
-  k.box(tread, 0, -0.012, 0.275, 2.46, 0.024, 0.29, 0xb8bcbd, { tile: 0.5, r: 0.006 })
-  for (let i = 0; i < 9; i++) k.add(zinc, tube(0.014, 0.2), -1.05 + i * 0.2625, -0.007, 0.43, { at: [0, 0, quarter] })
-  for (const s of [-1, 1]) {
-    k.box(rubber, s * 1.315, -0.003, 1.4, 0.03, 0.012, 2.5, undefined, { r: 0.002 })
-    // Laminated bumper: five rubber leaves clamped by steel end plates.
-    for (let i = 0; i < 5; i++)
-      k.box(rubber, s * 1.48, -0.485 + i * 0.1, 0.045, 0.3, 0.092, 0.23, undefined, { r: 0.014, tile: 0.3 })
-    for (const x of [-0.115, 0.115]) {
-      k.box(iron, s * 1.48 + x, -0.285, 0.05, 0.022, 0.53, 0.2)
-      k.add(zinc, tube(0.016, 0.018, 6), s * 1.48 + x, -0.285, -0.055, { at: [quarter, 0, 0] })
-    }
-    k.box(coat, s * 1.42, 0.003, 6.3, 0.08, 0.006, 12, yellow, { r: 0 })
-    k.box(hazard, s * 6, 0.004, 0.32, 8.8, 0.008, 0.36, undefined, { r: 0, tile: 0.8 })
-    for (let j = 0; j < 7; j++) k.box(coat, s * 3, 0.0035, 2.18 + j * 1.65, 2.6, 0.007, 0.055, white, { r: 0 })
-    k.box(coat, s * 4.3, 0.003, 7.13, 0.055, 0.006, 9.95, white, { r: 0 })
-    for (let i = 0; i < 6; i++) {
-      const id = 'laneP' + String(2 * i + (s < 0 ? 1 : 2)).padStart(2, '0')
-      k.add(print, plate(id, 1.15, 0.58), 3 * s, 0.009, 3 + 1.65 * i, { at: [-quarter, 0, 0] })
-      k.add(print, plate(id, 0.5, 0.25), 2.02 * s, 0.009, 3 + 1.65 * i, { at: [-quarter, 0, 0] })
-    }
-    for (const z of [3.6, 4.2, 4.8])
-      k.box(coat, s * 0.2, 0.004, z, 0.52, 0.007, 0.09, yellow, { r: 0, at: [0, -s * 0.55, 0] })
-    // Dock shelter: goalpost, compressed foam cushions and door tracks.
-    k.box(coat, s * 1.86, 1.6, -0.42, 0.2, 5.8, 0.26, slate, { r: 0.012 })
-    k.box(rubber, s * 1.52, 1.45, -0.4, 0.3, 3, 0.34, undefined, { r: 0.05, tile: 0.35 })
-    k.box(coat, s * 1.52, 1.5, -0.226, 0.07, 2.6, 0.006, yellow, { r: 0.001 })
-    for (const x of [1.72, 1.78]) k.box(zinc, s * x, 1.95, -0.255, 0.014, 3.9, 0.07, undefined, { r: 0.002 })
-    for (let i = 0; i < 6; i++)
-      k.add(zinc, tube(0.012, 0.012, 6), s * 1.86, 0.3 + i * 0.6, -0.285, { at: [quarter, 0, 0] })
-  }
-  k.box(rubber, 0, 3.02, -0.4, 3.34, 0.3, 0.34, undefined, { r: 0.05, tile: 0.35 })
-  k.box(coat, 0, 3.37, -0.42, 4.1, 0.32, 0.3, slate, { r: 0.012 })
-  // Rolled steel door above the opening, with its bottom bar, shaft and motor.
-  k.add(zinc, tube(0.27, 3.5, 28), 0, 3.82, -0.4, { at: [0, 0, quarter], tint: 0xbfc4c6 })
-  for (let i = 0; i < 15; i++)
-    k.box(
-      zinc,
-      0,
-      3.82 - 0.27 + i * 0.036,
-      -0.133 - Math.pow(Math.abs(i - 7) / 7, 2) * 0.09,
-      3.46,
-      0.012,
-      0.018,
-      0x8d9395,
-      { r: 0.002 },
-    )
-  for (const s of [-1, 1]) k.box(coat, s * 1.8, 3.82, -0.4, 0.07, 0.66, 0.62, slate)
-  k.box(coat, 2.02, 3.82, -0.36, 0.34, 0.3, 0.3, 0x2f5f8a, { r: 0.03 })
-  // Warehouse wall, sectional doors and dock numbers.
-  const wall = (x0: number, x1: number, y0: number, y1: number) =>
-    k.add(
-      coat,
-      sheet(
-        wave(x0, x1, 0.3, 0.04),
-        y0,
-        y1,
-        (t, o, y) => [t, y, o],
-        [0, 0, 1],
-        (t, y) => [t / 1.4, y / 1.4],
-      ),
-      0,
-      0,
-      -0.27,
-      { tint: cladding },
-    )
-  wall(-21, -1.95, 3.7, 6.45)
-  k.box(concrete, -11.48, 0.35, -0.4, 19.04, 1.9, 0.3, 0xd2d0c8, { tile: 6, r: 0.01 })
-  for (const n of [1, 2, 3]) {
-    const x = -6 * (4 - n)
-    k.add(
-      coat,
-      sheet(
-        wave(0.05, 3.35, 0.11, 0.022),
-        x - 1.6,
-        x + 1.6,
-        (t, o, u) => [u, t, o],
-        [0, 0, 1],
-        (t, u) => [u, t],
-      ),
-      0,
-      0,
-      -0.17,
-      { tint: 0xc3c8c6 },
-    )
-    k.box(rubber, x, 0.05, -0.16, 3.2, 0.09, 0.07)
-    for (const s of [-1, 1]) {
-      k.box(zinc, x + s * 1.65, 1.75, -0.14, 0.1, 3.5, 0.14)
-      k.box(hazard, x + s * 1.65, 0.6, -0.066, 0.1, 1.2, 0.01, undefined, { r: 0, tile: 0.5 })
-      wall(x + s * 2.35 - 0.65, x + s * 2.35 + 0.65, 1.25, 3.7)
-    }
-    k.box(coat, x, 3.62, -0.1, 3.6, 0.34, 0.36, slate, { r: 0.03 })
-    k.add(print, plate('bay0' + n, 0.82, 0.74), x, 4.5, -0.235)
-  }
-  wall(-2.95, -1.96, 1.25, 3.7)
-  k.box(coat, -2.5, 4.62, -0.2, 0.9, 0.82, 0.05, ink)
-  k.add(print, plate('bay04', 0.8, 0.73), -2.5, 4.62, -0.17)
-  // Structural steel. Translucent bays 0 and 1 let the sun reach the working face.
-  for (let i = -3; i <= 3; i++) {
-    const x = i * 6 - 3
-    for (const z of [1.2, 19.4]) {
-      k.box(coat, x, 3.2, z, 0.03, 6.4, 0.3, slate, { r: 0 })
-      for (const dz of [-0.16, 0.16]) k.box(coat, x, 3.2, z + dz, 0.26, 6.4, 0.024, slate, { r: 0.003 })
-      k.box(iron, x, 0.012, z, 0.44, 0.024, 0.46)
-      k.box(hazard, x, 0.6, z + 0.176, 0.27, 1.16, 0.012, undefined, { r: 0, tile: 0.7 })
-      for (const dx of [-0.17, 0.17])
-        for (const dz of [-0.19, 0.19]) k.add(zinc, tube(0.014, 0.03, 6), x + dx, 0.036, z + dz)
-    }
-    for (const y of [5.72, 6.32]) k.box(coat, x, y, 10.2, 0.16, 0.09, 18.6, slate, { r: 0.004 })
-    for (let n = 0; n < 12; n++)
-      k.box(coat, x, 6.02, 1.7 + n * 1.55, 0.05, 0.05, 1.6, slate, { r: 0, at: [n % 2 ? 0.37 : -0.37, 0, 0] })
-  }
-  for (const z of [1.4, 4.5, 7.6, 10.7, 13.8, 16.9, 19.3]) k.box(coat, -3, 6.44, z, 36, 0.13, 0.07, slate, { r: 0 })
-  const panel = (x: number, tint: number) => {
-    const p = new T.Mesh(
-      new Kit()
-        .add(
-          coat,
-          sheet(
-            wave(1.2, 20, 0.3, 0.045),
-            x - 2.98,
-            x + 2.98,
-            (t, o, u) => [u, o, t],
-            [0, -1, 0],
-            (t, u) => [u, t],
-          ),
-          0,
-          6.55,
-          0,
-          { tint },
-        )
-        .geometries()[0][1],
-      coat,
-    )
-    return p
-  }
-  for (let i = -3; i <= 2; i++) {
-    const skylight = i === 0 || i === 1
-    const p = panel(i * 6, skylight ? 0xf4f8f2 : 0x9fabb0)
-    p.castShadow = !skylight
-    p.receiveShadow = true
-    g.add(p)
-  }
-  k.into(g)
-  const bollard = new Kit()
-    .box(iron, 0, 0.012, 0, 0.36, 0.024, 0.36)
-    .add(coat, tube(0.095, 1.02, 22), 0, 0.52, 0, { tint: yellow })
-    .add(coat, new T.SphereGeometry(0.095, 22, 8, 0, Math.PI * 2, 0, quarter), 0, 1.03, 0, { tint: yellow })
-    .add(coat, tube(0.0965, 0.13, 22), 0, 0.34, 0, { tint: ink })
-    .add(coat, tube(0.0965, 0.13, 22), 0, 0.64, 0, { tint: ink })
-    .add(coat, tube(0.0965, 0.1, 22), 0, 0.92, 0, { tint: ink })
-  for (const x of [-0.14, 0.14]) for (const z of [-0.14, 0.14]) bollard.add(zinc, tube(0.015, 0.03, 6), x, 0.036, z)
-  bollard.repeat(
-    g,
-    [-8.4, -5.2, -2.44, 2.44, 5.2, 8.4].map((x) => ({ p: [x, 0, 0.65] })),
-  )
-  const fixture = new Kit()
-    .box(coat, 0, 0.055, 0, 1.5, 0.07, 0.3, 0xd6dadb, { r: 0.012 })
-    .box(lamp, 0, 0.012, 0, 1.42, 0.016, 0.22, undefined, { r: 0.003 })
-  for (let i = 0; i < 9; i++) fixture.box(zinc, -0.64 + i * 0.16, 0.115, 0, 0.012, 0.05, 0.26, undefined, { r: 0 })
-  for (const x of [-0.6, 0.6]) fixture.add(iron, tube(0.006, 0.5, 5), x, 0.38, 0)
-  fixture.repeat(
-    g,
-    [-3, -2, -1, 0, 1, 2, 3].flatMap((i) =>
-      [3.4, 8.4, 13.4].map((z) => ({ p: [i * 6, 5.62, z] as [number, number, number] })),
-    ),
-  )
-  port(g, lib)
-}
-
-/** Distant silhouettes: stacked boxes, gantry cranes and sheds softened by haze. */
-function port(g: T.Object3D, lib: Library) {
-  const { coat, iron } = lib,
-    box = new Kit()
-  box.box(coat, 0, 0, 0, 5.86, 2.5, 2.34, undefined, { r: 0, tile: 3 })
-  for (const s of [-1, 1]) {
-    box.add(
-      coat,
-      sheet(
-        wave(-2.9, 2.9, RIB, 0.05),
-        -1.12,
-        1.16,
-        (t, o, y) => [t, y, s * (1.195 + o)],
-        [0, 0, s],
-        (t, y) => [t / 3, y / 3],
-      ),
-      0,
-      0,
-      0,
-    )
-    for (const x of [-2.96, 2.96]) box.box(coat, x, 0, s * 1.15, 0.16, 2.58, 0.16, 0xc9c5bd, { r: 0 })
-    for (const y of [-1.21, 1.22]) box.box(coat, 0, y, s * 1.18, 5.9, 0.14, 0.12, 0xc9c5bd, { r: 0 })
-  }
-  const colors = [0x2f6273, 0x8b3f2b, 0x35526b, 0xb39a68, 0x5c6a52, 0x9a9c97],
-    stack: { p: [number, number, number]; tint: number }[] = []
-  for (let i = -7; i <= 7; i++)
-    for (let row = 0; row < 2; row++)
-      for (let level = 0; level < 1 + ((i * i + row * 2 + 9) % 4); level++)
-        if (i !== 0)
-          stack.push({
-            p: [i * 6.25 + row * 0.7, -0.01 + level * 2.6, -20 - row * 3.4],
-            tint: colors[Math.abs(i * 3 + level * 5 + row) % colors.length],
-          })
-  box.repeat(g, stack)
-  const crane = new Kit()
-  for (const s of [-1, 1])
-    for (const z of [-3, 3]) {
-      crane.box(coat, s * 4, 7, z, 0.62, 14.2, 0.62, 0xc9591f, { r: 0, at: [0, 0, s * 0.09] })
-      crane.box(iron, s * 4.6, 0.3, z, 1.6, 0.6, 0.5, undefined, { r: 0 })
-      crane.box(coat, s * 3, 17.3, z * 0.3, 0.1, 9.5, 0.1, 0x9aa1a4, { r: 0, at: [0, 0, s * 1.0] })
-    }
-  for (const z of [-1, 1]) crane.box(coat, 0, 14.2, z, 24, 0.8, 0.32, 0xd3652a, { r: 0 })
-  for (let i = 0; i < 12; i++) crane.box(coat, -11 + i * 2, 14.2, 0, 0.18, 0.18, 2, 0xd3652a, { r: 0 })
-  crane.box(coat, 0, 17, 0, 0.7, 6, 0.7, 0xd3652a, { r: 0 }).box(coat, 5, 12.9, 0, 2, 1.9, 1.7, 0xdadbd4, { r: 0 })
-  crane.repeat(
-    g,
-    [-19, 12, 24].map((x) => ({ p: [x, -1.3, -31] })),
-  )
-  const sheds = new Kit()
-  for (let i = -6; i < 7; i++) {
-    const h = 4 + ((i * i) % 5)
-    sheds.box(coat, i * 6, h / 2 - 1.3, -46, 5.96, h, 11, 0x8697a1, { r: 0, tile: 5 })
-    sheds.box(coat, i * 6, h - 2.7, -40.4, 5.2, 0.7, 0.1, 0x33495a, { r: 0 })
-  }
-  for (const m of sheds.into(g)) m.castShadow = false
 }
 
 /** Stationary container shell, trailer and trailer running gear. */
@@ -994,7 +749,7 @@ function operator(k: Kit, { coat }: Library) {
 export function dock(scene: T.Scene, cfg: ScenarioConfig, lib: Library) {
   const entities = new Map<string, T.Object3D>()
   scene.fog = new T.FogExp2(0xb9cdd8, 0.011)
-  yard(scene, lib)
+  const factory = factoryCampus(scene, lib)
   const trailer = group(scene)
   const body = shell(scene, lib, cfg)
   trailer.add(body.g)
@@ -1023,5 +778,5 @@ export function dock(scene: T.Scene, cfg: ScenarioConfig, lib: Library) {
   entities.set('stowage', loads[0])
   const lift = forklift(scene, lib)
   const blockers: T.Object3D[] = [body.g, ...doors, seal, ...loads, lift.truck]
-  return { body, trailer, dry, entities, blockers, doors, rods, seal, pallets: loads, ...lift }
+  return { body, trailer, dry, entities, blockers, doors, rods, seal, pallets: loads, factory, ...lift }
 }

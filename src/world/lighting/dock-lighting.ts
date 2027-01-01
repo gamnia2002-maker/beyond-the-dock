@@ -1,5 +1,14 @@
 import * as T from 'three'
 import { shaft } from '../effects/g02-effects'
+import type { FactoryCampusHandle, SurfaceMesh } from '../models/factory-campus'
+import {
+  applyBakedVertexColors,
+  createLightmapTexture,
+  LIGHTING_PRESETS,
+  updateLightmapTexture,
+  type LightGroupWeights,
+  type LightingPreset,
+} from './indirectMixer'
 
 /** Hand held lamp: sits low and right of the eye, trails the view, then settles. */
 export class Flashlight {
@@ -83,7 +92,77 @@ export function lighting(scene: T.Scene, camera: T.PerspectiveCamera) {
   const torch = new Flashlight(camera)
   scene.environmentIntensity = 0.5
   scene.add(sun, sky, bay, camera)
-  return { sun, torch }
+  return { sun, sky, bay, torch }
+}
+
+type Surface = Parameters<typeof createLightmapTexture>[0]
+/** Middle of the preset gradient, used to tint the painted dome relative to its daylight original. */
+const skyTone = (p: LightingPreset) =>
+  new T.Color(LIGHTING_PRESETS[p].skyTop).lerp(new T.Color(LIGHTING_PRESETS[p].skyBottom), 0.5)
+
+/** Baked indirect light and the preset switch. Every change rewrites existing buffers and uniforms. */
+export function hallLighting(
+  scene: T.Scene,
+  { sun, sky, bay }: Pick<ReturnType<typeof lighting>, 'sun' | 'sky' | 'bay'>,
+  factory: FactoryCampusHandle,
+  dome: T.MeshBasicMaterial,
+) {
+  const day = LIGHTING_PRESETS.day,
+    surfaces: [Surface, SurfaceMesh[]][] = [
+      ['floor', [factory.floorMesh]],
+      ['wall', factory.wallMeshes],
+      ['ceiling', [factory.ceilingMesh]],
+    ]
+  const baked = surfaces.map(([surface, meshes]) => {
+    const map = createLightmapTexture(surface, day.weights)
+    map.channel = 1
+    map.minFilter = map.magFilter = T.LinearFilter
+    const views = meshes.map(({ geometry, material }) => {
+      material.lightMap = map
+      material.lightMapIntensity = 2
+      material.vertexColors = true
+      // Sample through uv1, which pins the end walls to their true depth. The view is never drawn.
+      const view = new T.BufferGeometry()
+      view.setAttribute('position', geometry.getAttribute('position'))
+      view.setAttribute('uv', geometry.getAttribute('uv1'))
+      applyBakedVertexColors(view, surface, day.weights)
+      geometry.setAttribute('color', view.getAttribute('color'))
+      return view
+    })
+    return { surface, map, views }
+  })
+  const fixtures = factory.emissiveFixtures.map(({ material, userData }) => ({
+      material,
+      base: material.emissiveIntensity,
+      group: userData.lightGroup as keyof LightGroupWeights,
+    })),
+    panel = factory.rooflights.material,
+    glow = panel.color.clone(),
+    clear = skyTone('day')
+  return {
+    apply(preset: LightingPreset) {
+      const p = LIGHTING_PRESETS[preset],
+        w = p.weights
+      for (const { surface, map, views } of baked) {
+        updateLightmapTexture(map, surface, w)
+        for (const view of views) applyBakedVertexColors(view, surface, w)
+      }
+      sun.intensity = p.sunIntensity
+      sun.color.setHex(p.sunColor)
+      sky.intensity = p.hemiIntensity
+      bay.intensity = (26 * w.bayLights) / day.weights.bayLights
+      scene.environmentIntensity = 0.5 * (0.25 + 0.75 * w.sky)
+      const fog = scene.fog as T.FogExp2
+      fog.color.setHex(p.fogColor)
+      fog.density = p.fogDensity
+      const tone = skyTone(preset)
+      dome.color.setRGB(tone.r / clear.r, tone.g / clear.g, tone.b / clear.b)
+      for (const f of fixtures) f.material.emissiveIntensity = f.base * w[f.group]
+      panel.color.copy(glow).multiplyScalar(0.7 * w.sky + 0.3 * w.sun)
+      scene.userData.exposure = p.exposure
+    },
+    dispose: () => baked.forEach(({ map }) => map.dispose()),
+  }
 }
 
 /** Twin LED pods on the forklift, resolved as one light between the lenses. */
